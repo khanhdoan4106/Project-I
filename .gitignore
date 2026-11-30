@@ -9,5 +9,4 @@ __pycache__/
 
 # Dữ liệu thô tải về
 data/raw/
-data/facebook_combined.txt
 data/*.gz
