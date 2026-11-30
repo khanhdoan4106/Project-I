@@ -6,7 +6,7 @@ Nguồn: https://snap.stanford.edu/data/ego-Facebook.html
 
 Mạng bạn bè trên Facebook đã được ẩn danh, gồm 4.039 người (nút) và 88.234 quan hệ bạn bè (cạnh, vô hướng). Mỗi dòng trong file là một cạnh dạng `u v`.
 
-File `data/facebook_combined.txt` đã có sẵn trong repo nên không cần tải lại. Nếu muốn tải lại từ SNAP thì chạy từ thư mục gốc của repo:
+File `data/facebook_combined.txt` không để trong repo (đã bỏ qua trong `.gitignore`). Muốn có file thì chạy từ thư mục gốc của repo:
 
 ```powershell
 python scripts/download_data.py
