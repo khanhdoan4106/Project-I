@@ -1,2 +1,2 @@
-networkx  # chỉ dùng trong test để đối chiếu kết quả
+networkx  # dùng trong test và scripts/export_karate.py, không dùng trong src/
 pytest
