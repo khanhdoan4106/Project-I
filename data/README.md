@@ -1,15 +1,35 @@
 # Dữ liệu
 
+Cả hai bộ dữ liệu đều có sẵn trong repo. Mỗi file cạnh có dạng `u v` trên một dòng (số nguyên, đồ thị vô hướng, mỗi cạnh ghi một lần).
+
+| Bộ dữ liệu | File | Số nút | Số cạnh |
+|---|---|---|---|
+| Facebook (SNAP) | `facebook_combined.txt` | 4.039 | 88.234 |
+| Karate Club | `karate.txt`, `karate_labels.txt` | 34 | 78 |
+
 ## Facebook (SNAP)
 
 Nguồn: https://snap.stanford.edu/data/ego-Facebook.html
 
-Mạng bạn bè trên Facebook đã được ẩn danh, gồm 4.039 người (nút) và 88.234 quan hệ bạn bè (cạnh, vô hướng). Mỗi dòng trong file là một cạnh dạng `u v`.
+Mạng bạn bè trên Facebook đã được ẩn danh, mỗi nút là một người, mỗi cạnh là một quan hệ bạn bè. File nặng khoảng 850 KB, nút đánh số từ 0 đến 4038.
 
-File `data/facebook_combined.txt` không để trong repo (đã bỏ qua trong `.gitignore`). Muốn có file thì chạy từ thư mục gốc của repo:
+Tải lại từ SNAP (chạy từ thư mục gốc của repo):
 
 ```powershell
 python scripts/download_data.py
 ```
 
-Script tải file nén về `data/raw/` (đã có thì không tải lại, thêm `--force` để tải lại), giải nén ra `data/facebook_combined.txt` rồi kiểm tra lại số nút và số cạnh. Thư mục `data/raw/` đã được bỏ qua trong `.gitignore` nên file nén không bị đẩy lên repo.
+Script tải file nén về `data/raw/` (đã có thì không tải lại, thêm `--force` để tải lại), giải nén ra `data/facebook_combined.txt` rồi kiểm tra lại số nút và số cạnh. File nén không được đẩy lên repo.
+
+## Karate Club
+
+Nguồn: mạng câu lạc bộ karate của Zachary (1977), lấy từ `networkx.karate_club_graph()`.
+
+- `karate.txt`: danh sách cạnh, nút đánh số từ 0 đến 33. Chỉ giữ cạnh, không giữ trọng số.
+- `karate_labels.txt`: nhóm thật của mỗi người, mỗi dòng dạng `u club`, `club` là `Mr. Hi` hoặc `Officer`. Nhãn `Mr. Hi` có dấu cách nên khi đọc chỉ tách ở dấu cách đầu tiên. File này dùng để so với kết quả Louvain.
+
+Tạo lại hai file (cần cài `requirements.txt`):
+
+```powershell
+python scripts/export_karate.py
+```
