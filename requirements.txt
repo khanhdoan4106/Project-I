@@ -1,2 +1,3 @@
 networkx  # dùng trong test và scripts/export_karate.py, không dùng trong src/
 pytest
+scipy  # nx.pagerank trong test cần scipy
