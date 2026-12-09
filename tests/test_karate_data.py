@@ -10,7 +10,7 @@ DATA = Path(__file__).resolve().parent.parent / "data"
 def test_karate_edges():
     g, stats = read_edge_list(DATA / "karate.txt")
 
-    assert sorted(g.nodes()) == list(range(34))
+    assert sorted(int(name) for name in g.name_of) == list(range(34))
     assert stats["edges"] == 78
     assert sum(stats["skipped"].values()) == 0
 
