@@ -3,9 +3,29 @@
 from .graph import Graph
 
 
-def read_edge_list(path):
-    """Đọc file danh sách cạnh, mỗi dòng có dạng "u v" (u, v là số nguyên).
+def read_edges(path):
+    edges = []
+    with open(path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line or line.startswith("#"):
+                continue                 # bo dong trong va dong chu thich
+            a, b = line.split()[:2]      # chi lay 2 cot dau
+            edges.append((a, b))
+    return edges
 
+
+def load_graph(path):
+    g = Graph()
+    for a, b in read_edges(path):
+        g.add_edge(a, b)
+    return g
+
+
+def read_edge_list(path):
+    """Đọc file "u v" (u, v là số nguyên) và đếm các dòng bị bỏ qua.
+
+    Dùng để kiểm tra dữ liệu tải về. Tên đỉnh giữ dạng chuỗi giống load_graph.
     Các dòng bị bỏ qua:
     - blank: dòng trống
     - comment: dòng bắt đầu bằng #
@@ -35,21 +55,24 @@ def read_edge_list(path):
                 skipped["malformed"] += 1
                 continue
             try:
-                u, v = int(parts[0]), int(parts[1])
+                int(parts[0]), int(parts[1])
             except ValueError:
                 skipped["malformed"] += 1
                 continue
 
-            if u == v:
+            a, b = parts
+            if a == b:
                 skipped["self_loop"] += 1
                 continue
-            if not graph.add_edge(u, v):
+            if a in graph.id_of and b in graph.id_of and graph.id_of[b] in graph.adj[graph.id_of[a]]:
                 skipped["duplicate"] += 1
+                continue
+            graph.add_edge(a, b)
 
     stats = {
         "lines_read": lines_read,
         "skipped": skipped,
-        "nodes": graph.number_of_nodes(),
-        "edges": graph.number_of_edges(),
+        "nodes": graph.num_vertices(),
+        "edges": graph.num_edges(),
     }
     return graph, stats
