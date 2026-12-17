@@ -1,0 +1,35 @@
+# Bảng màu "Mực xanh đêm": thanh bên tối làm khung, nội dung là các thẻ trắng trên nền sương nhạt.
+# Màu cộng đồng nằm trong web/viz.py (CATEGORICAL); CSS cho thẻ và tab nằm trong app.py.
+[theme]
+base = "light"
+primaryColor = "#1b2236"
+backgroundColor = "#eef0f7"
+secondaryBackgroundColor = "#e6e9f2"
+textColor = "#1b2236"
+borderColor = "#dfe3ee"
+baseRadius = "10px"
+font = "Be Vietnam Pro:https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+headingFont = "Be Vietnam Pro:https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700&display=swap"
+headingFontSizes = ["1.85rem", "1.15rem", "1rem"]
+headingFontWeights = [700, 600, 600]
+baseFontSize = 15
+# Ô thông báo (st.success, st.info) theo tông chàm thay cho xanh lá / xanh dương mặc định
+greenColor = "#4357c6"
+greenBackgroundColor = "#e8ebfa"
+greenTextColor = "#2b3a8f"
+blueColor = "#4357c6"
+blueBackgroundColor = "#e8ebfa"
+blueTextColor = "#2b3a8f"
+
+[theme.sidebar]
+backgroundColor = "#1b2236"
+secondaryBackgroundColor = "#262f48"
+textColor = "#e9ecf5"
+primaryColor = "#9aa8ff"
+borderColor = "#323c5a"
+
+[client]
+toolbarMode = "minimal"
+
+[browser]
+gatherUsageStats = false
