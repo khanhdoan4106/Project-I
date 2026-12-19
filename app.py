@@ -131,6 +131,7 @@ def load_data(name, k=0, content=None):
     if name == FACEBOOK:
         return subgraph_first(read_edges(DATA / "facebook_combined.txt"), k), None
     g = Graph()
+    assert content is not None  # tệp tải lên luôn có nội dung ở nhánh này
     for line in content.decode("utf-8", errors="replace").splitlines():
         parts = line.replace(",", " ").replace("\t", " ").split()
         if len(parts) >= 2 and not line.startswith("#"):
@@ -199,10 +200,10 @@ def matrix_html(values, fmt, symbol):
                          f'color:{"#fff" if t > .55 else "#1b2236"}">{fmt.format(v).replace(".", ",")}</span></td>')
         rows.append(f'<tr><th class="mx-row">{SHORT[a][0]}<span class="mx-sub">{SHORT[a][1][:-1]}</span></th>{"".join(cells)}</tr>')
     a, b = sorted(hi_pair, key=names.index)
-    text = f"<b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> giống nhau nhất ({symbol} = {fmt.format(hi).replace(".", ",")})"
+    text = f'<b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> giống nhau nhất ({symbol} = {fmt.format(hi).replace(".", ",")})'
     if lo_pair:
         a, b = sorted(lo_pair, key=names.index)
-        text += f"; <b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> khác nhau nhiều nhất ({symbol} = {fmt.format(lo).replace(".", ",")})"
+        text += f'; <b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> khác nhau nhiều nhất ({symbol} = {fmt.format(lo).replace(".", ",")})'
     html = f'<table class="mx"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
     return text + ".", html
 

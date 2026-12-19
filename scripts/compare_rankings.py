@@ -84,7 +84,7 @@ def section(title, g, ks, top):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
     lines = [
         "# So sánh xếp hạng giữa các độ đo",
         "",

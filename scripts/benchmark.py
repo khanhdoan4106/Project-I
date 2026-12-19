@@ -46,7 +46,7 @@ def timed(f, *args):
 
 
 def main():
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
     edges = read_edges(DATA)
     rows = []
     for k in SIZES:
