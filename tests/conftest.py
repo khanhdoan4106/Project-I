@@ -1,7 +1,8 @@
 import sys
 from pathlib import Path
 
-# Thêm thư mục src vào sys.path để import được gói sna khi chạy pytest
-SRC = Path(__file__).resolve().parent.parent / "src"
-if str(SRC) not in sys.path:
-    sys.path.insert(0, str(SRC))
+# Thêm src (gói sna) và thư mục gốc (gói web của giao diện) vào sys.path khi chạy pytest
+ROOT = Path(__file__).resolve().parent.parent
+for p in (ROOT / "src", ROOT):
+    if str(p) not in sys.path:
+        sys.path.insert(0, str(p))

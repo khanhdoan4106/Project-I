@@ -8,8 +8,11 @@ Dữ liệu thử nghiệm gồm mạng Karate Club (có sẵn trong NetworkX) v
 
 ```
 src/sna/     mã nguồn các thuật toán
+app.py       giao diện web (Streamlit)
+web/         phần vẽ hình cho giao diện web
 tests/       các file test chạy bằng pytest
-scripts/     script phụ trợ (tải dữ liệu SNAP)
+scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo)
+docs/        kết quả thực nghiệm
 data/        dữ liệu (dữ liệu thô để trong data/raw/, không đẩy lên repo)
 ```
 
@@ -31,3 +34,13 @@ Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
 ```
 
 Mỗi lần push hoặc mở PR, GitHub Actions sẽ tự chạy pytest trên Python 3.11.
+
+## Giao diện web
+
+Sau khi cài thư viện, chạy trong thư mục repo:
+
+```powershell
+streamlit run app.py
+```
+
+Trình duyệt sẽ mở trang web gồm 4 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo. Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình.

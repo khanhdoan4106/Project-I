@@ -50,7 +50,7 @@ def extract():
 
 def main():
     # In tiếng Việt không bị lỗi trên console Windows (cp1252)
-    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stdout.reconfigure(encoding="utf-8")  # pyright: ignore[reportAttributeAccessIssue]
 
     parser = argparse.ArgumentParser(description="Tải dữ liệu Facebook của SNAP")
     parser.add_argument("--force", action="store_true", help="tải lại dù đã có file")
