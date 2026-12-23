@@ -148,7 +148,7 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
             text=[g.name_of[u] if u in labeled else "" for u in members],
             textposition="top center" if small_text else "middle center",
             textfont=dict(color=INK if small_text else "#ffffff", size=11 if small_text else 12, family=FONT),
-            marker=dict(size=[size[u] for u in members], color=color,
+            marker=dict(size=[size[u] for u in members], color=color, opacity=1,
                         line=dict(color=[INK if u in on_path else SURFACE for u in members],
                                   width=[3 if u in on_path else (0.5 if big else 1.2) for u in members])),
             hovertext=hover, hoverinfo="text", name=name,
@@ -201,7 +201,7 @@ def ranking_figure(g, scores, order, comm, label, height=None):
         hovertemplate="<b>%{y}</b><br>" + label + ": %{x:.4f}<br>Cộng đồng %{customdata}<extra></extra>",
     ))
     fig.update_yaxes(type="category", gridcolor=SURFACE, automargin=True, ticksuffix="  ")
-    fig.update_xaxes(range=[0, max(scores[u] for u in order) * 1.2], automargin=True)
+    fig.update_xaxes(range=[0, max(scores[u] for u in order) * 1.2 or 1], automargin=True)
     return _base(fig, height or 28 * len(order) + 50)
 
 

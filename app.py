@@ -7,6 +7,7 @@ Mọi thuật toán lấy từ src/sna; phần vẽ hình nằm trong web/viz.py
 
 import random
 import sys
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -74,15 +75,17 @@ st.markdown(
     .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
     .arrow { color: #5d6680; padding: 0 4px; }
     .mx-title { font-weight: 600; font-size: .95rem; margin: 6px 0 6px; color: #1b2236; }
-    .mx { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed;
+    .mx-wrap { overflow-x: auto; }
+    .mx { border-collapse: separate; min-width: 360px; border-spacing: 0; width: 100%; table-layout: fixed;
         border: 1px solid #dfe3ee !important; border-radius: 10px; overflow: hidden; }
     .mx tr { background: transparent !important; border: 0 !important; }
     .mx th, .mx td { border: 0 !important; border-right: 1px solid #e6e9f2 !important; border-bottom: 1px solid #e6e9f2 !important; padding: 0; }
     .mx tr > :last-child { border-right: 0 !important; }
     .mx tbody tr:last-child > * { border-bottom: 0 !important; }
-    .mx th { background: #f4f5fa !important; font-weight: 600; color: #1b2236; font-size: .86rem; text-align: center; padding: 8px 4px; }
-    .mx th.mx-row { text-align: left; padding: 0 12px; }
-    .mx-sub { display: block; font-weight: 400; color: #5d6680; font-size: .76rem; }
+    .mx th { background: #f4f5fa !important; font-weight: 600; color: #1b2236; font-size: .68rem; text-align: center; padding: 8px 1px; white-space: nowrap; }
+    .mx th.mx-row { text-align: left; padding: 0 6px; }
+    .mx th:first-child { width: 82px; }
+    .mx-sub { display: block; font-weight: 400; color: #5d6680; font-size: .7rem; }
     .mx-cell { display: flex; align-items: center; justify-content: center; height: 46px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .mx-diag { background: #f7f8fb; color: #b3b9c9; font-weight: 400; }
     .mx-hi { box-shadow: inset 0 0 0 2.5px #1b2236; }
@@ -109,8 +112,13 @@ def note(html):
     st.markdown(f'<div class="note">{html}</div>', unsafe_allow_html=True)
 
 
+def vn(x, digits=0):
+    """Số kiểu Việt Nam: 4.039 và 0,416."""
+    return f"{x:,.{digits}f}".translate(str.maketrans(",.", ".,"))
+
+
 def plot(fig, key):
-    st.plotly_chart(fig, use_container_width=True, theme=None, key=key,
+    st.plotly_chart(fig, width="stretch", theme=None, key=key,
                     config={"scrollZoom": True, "displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]})
 
 
@@ -139,7 +147,7 @@ def load_data(name, k=0, content=None):
         return subgraph_first(read_edges(DATA / "facebook_combined.txt"), k), None
     g = Graph()
     assert content is not None  # tệp tải lên luôn có nội dung ở nhánh này
-    for line in content.decode("utf-8", errors="replace").splitlines():
+    for line in content.decode("utf-8-sig", errors="replace").splitlines():
         parts = line.replace(",", " ").replace("\t", " ").split()
         if len(parts) >= 2 and not line.startswith("#"):
             g.add_edge(parts[0], parts[1])
@@ -190,7 +198,7 @@ def accuracy(comm, truth):
 
 def chain_html(g, path, comm):
     colors = viz.community_colors(comm)
-    chips = [f'<span class="chip"><span class="dot" style="background:{colors[comm[u]]}"></span>{g.name_of[u]}</span>'
+    chips = [f'<span class="chip"><span class="dot" style="background:{colors[comm[u]]}"></span>{escape(g.name_of[u])}</span>'
              for u in path]
     return '<div class="chain">' + '<span class="arrow">→</span>'.join(chips) + "</div>"
 
@@ -228,7 +236,7 @@ def matrix_html(values, fmt, symbol):
     if lo_pair:
         a, b = sorted(lo_pair, key=names.index)
         text += f'; <b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> khác nhau nhiều nhất ({symbol} = {fmt.format(lo).replace(".", ",")})'
-    html = f'<table class="mx"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+    html = f'<div class="mx-wrap"><table class="mx"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
     return text + ".", html
 
 
@@ -264,35 +272,34 @@ n = g.num_vertices()
 info = summary(g)
 with st.sidebar:
     st.header("Tổng quan mạng")
-    stats = [("Số người", f"{info['n']:,}".replace(",", ".")), ("Số quan hệ", f"{info['m']:,}".replace(",", ".")),
-             ("Bạn TB", f"{info['avg_degree']:.1f}".replace(".", ",")), ("Bạn tối đa", info["max_degree"]),
-             ("Thành phần", info["components"]), ("Mật độ", f"{info['density']:.3f}".replace(".", ","))]
+    stats = [("Số người", vn(info["n"])), ("Số quan hệ", vn(info["m"])),
+             ("Bạn TB", vn(info["avg_degree"], 1)), ("Bạn tối đa", vn(info["max_degree"])),
+             ("Thành phần", info["components"]), ("Mật độ", vn(info["density"], 3))]
     for row in range(0, len(stats), 2):
         for col, (label, value) in zip(st.columns(2), stats[row:row + 2]):
             col.container(key=f"stat_{label}").metric(label, value)
     st.caption("Bạn TB: số bạn trung bình. Thành phần: số nhóm rời nhau, không ai trong nhóm này quen ai ở nhóm kia.")
 
 if n > SLOW:
-    st.warning(f"Mạng có {n:,} người: Closeness và Betweenness có thể mất vài phút ở lần tính đầu.".replace(",", "."))
+    st.warning(f"Mạng có {vn(n)} người: Closeness và Betweenness có thể mất vài phút ở lần tính đầu.")
 
 comm, q = communities(key, g)
 pos = positions(key, g)
 groups = viz.groups_of(comm)
 number = viz.community_number(comm)
-tab_net, tab_path, tab_comm, tab_rank, tab_sim = st.tabs(
-    ["Mạng lưới", "Tìm đường nối", "Cộng đồng", "Xếp hạng ảnh hưởng", "Mô phỏng"])
 people = sorted(g.name_of, key=lambda s: (0, int(s), "") if s.isdigit() else (1, 0, s))
 
 # ------------------------------------------------------------------ 1. mạng lưới
-with tab_net:
+@st.fragment
+def show_net():
     with card("net_controls"):
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3 = st.columns(3, vertical_alignment="center")
         color_comm = c1.toggle("Tô màu theo cộng đồng", value=True, key="color_comm")
         size_by = c2.selectbox("Kích thước nút theo", ["Đồng đều"] + list(MEASURES), key="size_by")
         label_mode = c3.selectbox("Nhãn nút", ["Tự động", "Tất cả", "Không"], key="label_mode")
     scores = None if size_by == "Đồng đều" else measure(key, size_by, g)
     title = "Dữ liệu tải lên" if choice == UPLOAD else choice.split(" (")[0]
-    with card("net", f"{title} – {n:,} người".replace(",", "."),
+    with card("net", f"{title} – {vn(n)} người",
               "Rê chuột vào nút để xem thông tin, cuộn để phóng to, kéo để di chuyển, bấm chú giải để ẩn/hiện cộng đồng."):
         plot(viz.network_figure(g, pos, comm if color_comm else None, scores, SHORT.get(size_by, [""])[0],
                                 labels={"Tự động": "auto", "Tất cả": "all", "Không": "none"}[label_mode]), "plot_net")
@@ -300,7 +307,8 @@ with tab_net:
         plot(viz.degree_figure(g), "plot_degree")
 
 # ------------------------------------------------------------------ 2. tìm đường
-with tab_path:
+@st.fragment
+def show_path():
     with card("path_controls"):
         c1, c2 = st.columns(2)
         src = c1.selectbox("Người thứ nhất", people, index=0, key="src")
@@ -313,37 +321,39 @@ with tab_path:
         if path is None:
             st.error("Hai người này nằm ở hai nhóm rời nhau nên không có đường nối.")
         else:
-            with card("path", f"Đường nối {src} và {dst}"):
-                st.success(f"Đường ngắn nhất (BFS) dài {len(path) - 1} bước: " + " → ".join(g.name_of[u] for u in path))
+            with card("path", f"Đường nối người {src} và người {dst}"):
+                st.success(f"Đường ngắn nhất dài {len(path) - 1} bước" +
+                           (f", qua {len(path) - 2} người trung gian." if len(path) > 2 else ": hai người là bạn của nhau."))
                 st.markdown(chain_html(g, path, comm), unsafe_allow_html=True)
                 plot(viz.network_figure(g, pos, comm, path=path), "plot_path")
     dist = bfs_distances(g, s)
     far = max(dist)
-    with card("reach", f"Từ {src} đi được tới bao nhiêu người?", "Số người cách đúng 1, 2, 3… bước (bạn, bạn của bạn…), tính bằng BFS."):
+    with card("reach", f"Từ người {src} đi được tới bao nhiêu người?", "Số người cách đúng 1, 2, 3… bước (bạn, bạn của bạn…), tính bằng BFS."):
         counts = [sum(1 for d in dist if d == step) for step in range(1, far + 1)]
         unreachable = sum(1 for d in dist if d == -1)
         df = pd.DataFrame({"Số bước": range(1, far + 1), "Số người": counts,
                            "Cộng dồn": pd.Series(counts).cumsum()})
-        msg = f"Xa nhất là <b>{far}</b> bước; trong 2 bước đã chạm tới <b>{sum(counts[:2])}</b> người."
+        msg = f"Xa nhất là <b>{far}</b> bước; trong 2 bước đã chạm tới <b>{vn(sum(counts[:2]))}</b> người."
         if unreachable:
-            msg += f" Có <b>{unreachable}</b> người không có đường nối tới {src}."
+            msg += f" Có <b>{vn(unreachable)}</b> người không có đường nối tới người này."
         note(msg)
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        st.dataframe(df, hide_index=True, width="stretch")
 
 # ------------------------------------------------------------------ 3. cộng đồng
-with tab_comm:
+@st.fragment
+def show_comm():
     pr = measure(key, "PageRank (ảnh hưởng)", g)
     m1, m2, m3 = st.columns(3)
     with m1.container(key="card_kpi_groups"):
         st.metric("Số cộng đồng", len(groups))
     with m2.container(key="card_kpi_q"):
-        st.metric("Modularity Q", f"{q:.4f}".replace(".", ","), help="Càng gần 1, các cộng đồng càng tách bạch")
+        st.metric("Modularity Q", vn(q, 4), help="Càng gần 1, các cộng đồng càng tách bạch")
     with m3.container(key="card_kpi_truth"):
         if truth:
             right = accuracy(comm, truth)
             st.metric("Xếp đúng nhóm thật", f"{right}/{n}", help="Mỗi cộng đồng ghép với phe thật chiếm đa số trong nó")
         else:
-            st.metric("Cộng đồng lớn nhất", f"{len(groups[0])} người")
+            st.metric("Cộng đồng lớn nhất", f"{vn(len(groups[0]))} người")
     with card("comm", "Các cộng đồng tìm được", "Thuật toán Louvain, tối ưu modularity."):
         plot(viz.network_figure(g, pos, comm), "plot_comm")
     with card("comm_table", "Thành viên từng cộng đồng", "Người ảnh hưởng nhất = PageRank cao nhất trong nhóm."):
@@ -364,53 +374,13 @@ with tab_comm:
             return out
         st.table(df.style.apply(paint, subset=["Cộng đồng"]).hide(axis="index"))
 
-# ------------------------------------------------------------------ 4. mô phỏng (đặt trước phần xếp hạng vì phần đó có st.stop)
-with tab_sim:
-    # mang lon: bo Closeness va Betweenness de khong phai cho vai phut
-    usable = [m for m in MEASURES if n <= SLOW or m.startswith(("Degree", "PageRank"))]
-    with card("spread_controls"):
-        c1, c2, c3 = st.columns(3)
-        seed_by = c1.selectbox("Chọn người khởi đầu theo", usable, index=len(usable) - 1, key="seed_by")
-        seeds_k = c2.slider("Số người khởi đầu", 1, min(20, n), min(3, n), key="seeds_k")
-        p = c3.slider("Xác suất kể tin (p)", 0.01, 0.30, 0.10 if n <= 100 else 0.02, 0.01,
-                      key=f"p_{'nho' if n <= 100 else 'lon'}")
-    with card("spread", "Tin lan đi tới đâu?",
-              "Một lần mô phỏng Independent Cascade: người vừa biết tin kể cho từng bạn đúng một lần, thành công với xác suất p."):
-        rounds = cascade(g, ranking(measure(key, seed_by, g))[:seeds_k], p, random.Random(42))
-        note(f"Lần này <b>{sum(map(len, rounds))}</b> trên {n} người biết tin sau <b>{len(rounds) - 1}</b> đợt kể.")
-        plot(viz.spread_figure(g, pos, rounds), "plot_spread")
-    with card("spread_compare", "Nên bắt đầu từ ai?",
-              "Số người biết tin trung bình qua nhiều lần mô phỏng, theo cách chọn người khởi đầu."):
-        plot(viz.bar_figure(spread_means(key, usable, seeds_k, p, 200 if n <= SLOW else 50, g), "Số người biết tin"),
-             "plot_spread_compare")
-
-    with card("suggest", "Gợi ý kết bạn", "Những người chưa quen nhưng có bạn chung, điểm cao đứng trước."):
-        c1, c2 = st.columns(2)
-        who = c1.selectbox("Gợi ý cho", people, key="who")
-        by = c2.selectbox("Cách chấm điểm", list(LINK_SCORES), key="link_score")
-        u = g.id_of[who]
-        rows = [{"Người": g.name_of[v], "Điểm": f"{x:.3f}".replace(".", ","), "Bạn chung": common_neighbors(g, u, v),
-                 "Cộng đồng": number[comm[v]]} for v, x in suggest(g, u, LINK_SCORES[by], 10)]
-        if rows:
-            st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
-        else:
-            st.info(f"Không có ai vừa chưa quen {who} vừa có bạn chung với {who}.")
-
-    with card("robust", "Mạng bền tới đâu khi mất dần người?",
-              "Cỡ nhóm liên thông lớn nhất còn lại khi xoá người theo từng thứ tự; đường rơi nhanh là mạng dễ vỡ."):
-        curves = removal_curves(key, usable, g)
-        index = {name: robustness_index(c) for name, c in curves.items()}
-        weak = min(index, key=lambda name: index[name])
-        note(f"Mạng vỡ nhanh nhất khi xoá theo <b>{weak}</b> (R = {index[weak]:.3f}); "
-             f"xoá ngẫu nhiên thì R = {index[RANDOM]:.3f}.".replace("0.", "0,"))
-        plot(viz.removal_figure(curves, n), "plot_robust")
-
-# ------------------------------------------------------------------ 5. xếp hạng
-with tab_rank:
+# ------------------------------------------------------------------ 4. xếp hạng
+@st.fragment
+def show_rank():
     with card("rank_controls"):
         c1, c2 = st.columns(2)
         measure_name = c1.selectbox("Độ đo", list(MEASURES), index=3, key="measure")
-        k = c2.slider("Số người hiển thị (top k)", 5, 20, 10, key="topk")
+        k = c2.slider("Số người hiển thị (top k)", 5, 20, 10, key="topk") if n > 5 else n
     scores = measure(key, measure_name, g)
     order = ranking(scores)[:k]
     left, right = st.columns([3, 2])
@@ -420,17 +390,17 @@ with tab_rank:
     with right:
         with card("rank_table", "Bảng xếp hạng"):
             df = pd.DataFrame([{"Hạng": i + 1, "Người": g.name_of[u], "Số bạn": g.degree(u),
-                                "Điểm": f"{scores[u]:.4f}".replace(".", ","), "Cộng đồng": number[comm[u]]} for i, u in enumerate(order)])
-            st.dataframe(df, hide_index=True, use_container_width=True, height=38 + 35 * len(df))
+                                "Điểm": vn(scores[u], 4), "Nhóm": number[comm[u]]} for i, u in enumerate(order)])
+            st.dataframe(df, hide_index=True, width="stretch", height=38 + 35 * len(df))
 
     if n > SLOW and not st.toggle("Tính đủ 4 độ đo để so sánh (mạng lớn, có thể mất vài phút)", key="compare_big"):
-        st.stop()
+        return
     all_scores = {name: measure(key, name, g) for name in MEASURES}
     with card("compare", "Các độ đo có đồng ý với nhau không?",
               "Spearman so cả bảng xếp hạng (1 = giống hệt); tỉ lệ trùng chỉ nhìn nhóm đứng đầu."):
         rho = {a: {b: spearman(all_scores[a], all_scores[b]) for b in MEASURES} for a in MEASURES}
         ovl = {a: {b: overlap(all_scores[a], all_scores[b], k) for b in MEASURES} for a in MEASURES}
-        c1, c2 = st.columns(2, gap="large")
+        c1, c2 = st.columns(2, gap="medium")
         for col, values, title, fmt, symbol in [(c1, rho, "Tương quan hạng Spearman ρ", "{:.3f}", "ρ"),
                                                 (c2, ovl, f"Tỉ lệ người chung trong top {k}", "{:.0%}", "trùng")]:
             text, html = matrix_html(values, fmt, symbol)
@@ -447,8 +417,61 @@ with tab_rank:
         worst = max(ranks.values())
         verdict = ("đứng đầu mọi độ đo" if worst == 1 else
                    f"luôn nằm trong top {worst}" if worst <= 3 else f"có độ đo xếp người này tới hạng {worst}")
-        note(f"Người <b>{g.name_of[lead]}</b> có nhiều bạn nhất ({g.degree(lead)} bạn) và {verdict}.")
+        note(f"Người <b>{escape(g.name_of[lead])}</b> có nhiều bạn nhất ({g.degree(lead)} bạn) và {verdict}.")
         df = pd.DataFrame([{"Độ đo": SHORT[name][0], f"Hạng của {g.name_of[lead]}": ranks[name],
                             "Người đứng đầu": g.name_of[tops[name]], "Số bạn của người đứng đầu": g.degree(tops[name])}
                            for name in MEASURES])
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        st.dataframe(df, hide_index=True, width="stretch")
+
+# ------------------------------------------------------------------ 5. mô phỏng
+@st.fragment
+def show_sim():
+    # mang lon: bo Closeness va Betweenness de khong phai cho vai phut
+    usable = [m for m in MEASURES if n <= SLOW or m.startswith(("Degree", "PageRank"))]
+    with card("spread_controls"):
+        c1, c2, c3 = st.columns(3, gap="medium")
+        seed_by = c1.selectbox("Chọn người khởi đầu theo", usable, index=len(usable) - 1, key="seed_by")
+        seeds_k = c2.select_slider("Số người khởi đầu", range(1, min(20, n) + 1), min(3, n), key="seeds_k") if n > 1 else 1
+        p = c3.select_slider("Xác suất kể tin (p)", [i / 100 for i in range(1, 31)], 0.10 if n <= 100 else 0.02,
+                             format_func=lambda x: vn(x, 2), key=f"p_{'nho' if n <= 100 else 'lon'}")
+    with card("spread", "Tin lan đi tới đâu?",
+              "Một lần mô phỏng Independent Cascade: người vừa biết tin kể cho từng bạn đúng một lần, thành công với xác suất p."):
+        # moi lan bam la mot hat giong moi; giu nguyen khi chi doi lua chon khac
+        turn = st.session_state.get("turn", 0) + st.button("Mô phỏng lại", icon=":material/refresh:", key="again")
+        st.session_state["turn"] = turn
+        rounds = cascade(g, ranking(measure(key, seed_by, g))[:seeds_k], p, random.Random(42 + turn))
+        note(f"Lần này <b>{vn(sum(map(len, rounds)))}</b> trên {vn(n)} người biết tin sau <b>{len(rounds) - 1}</b> đợt kể.")
+        plot(viz.spread_figure(g, pos, rounds), "plot_spread")
+    with card("spread_compare", "Nên bắt đầu từ ai?",
+              "Số người biết tin trung bình qua nhiều lần mô phỏng, theo cách chọn người khởi đầu."):
+        plot(viz.bar_figure(spread_means(key, usable, seeds_k, p, 200 if n <= SLOW else 50, g), "Số người biết tin"),
+             "plot_spread_compare")
+
+    with card("suggest", "Gợi ý kết bạn", "Những người chưa quen nhưng có bạn chung, điểm cao đứng trước."):
+        c1, c2 = st.columns(2)
+        who = c1.selectbox("Gợi ý cho", people, key="who")
+        by = c2.selectbox("Cách chấm điểm", list(LINK_SCORES), key="link_score")
+        u = g.id_of[who]
+        rows = [{"Người": g.name_of[v], "Điểm": vn(x, 3), "Bạn chung": common_neighbors(g, u, v),
+                 "Cộng đồng": number[comm[v]]} for v, x in suggest(g, u, LINK_SCORES[by], 10)]
+        if rows:
+            st.dataframe(pd.DataFrame(rows), hide_index=True, width="stretch")
+        else:
+            st.info(f"Không có ai vừa chưa quen người {who} vừa có bạn chung với người này.")
+
+    with card("robust", "Mạng bền tới đâu khi mất dần người?",
+              "Cỡ nhóm liên thông lớn nhất còn lại khi xoá người theo từng thứ tự; đường rơi nhanh là mạng dễ vỡ."):
+        curves = removal_curves(key, usable, g)
+        index = {name: robustness_index(c) for name, c in curves.items()}
+        weak = min(index, key=lambda name: index[name])
+        note(f"Mạng vỡ nhanh nhất khi xoá theo <b>{weak}</b> (R = {vn(index[weak], 3)}); "
+             f"xoá ngẫu nhiên thì R = {vn(index[RANDOM], 3)}. R càng cao mạng càng bền.")
+        plot(viz.removal_figure(curves, n), "plot_robust")
+
+
+# ------------------------------------------------------------------ ghép các trang
+# moi trang la mot fragment: doi lua chon o trang nao thi chi trang do chay lai
+for tab, show in zip(st.tabs(["Mạng lưới", "Tìm đường nối", "Cộng đồng", "Xếp hạng ảnh hưởng", "Mô phỏng"]),
+                     [show_net, show_path, show_comm, show_rank, show_sim]):
+    with tab:
+        show()

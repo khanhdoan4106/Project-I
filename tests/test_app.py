@@ -66,7 +66,7 @@ def test_app_facebook_subgraph():
 def test_app_simulation_tab():
     at = new_app().run()
     at.selectbox(key="seed_by").select("Degree (số bạn)")
-    at.slider(key="seeds_k").set_value(1)
+    at.select_slider(key="seeds_k").set_value(1)
     at.selectbox(key="who").select("16")
     at.selectbox(key="link_score").select("Số bạn chung")
     at.run()
@@ -76,3 +76,20 @@ def test_app_simulation_tab():
     table = next(d.value for d in at.dataframe if "Bạn chung" in d.value.columns)
     assert table["Bạn chung"].tolist() == sorted(table["Bạn chung"], reverse=True)
     assert "5" not in table["Người"].tolist()                 # 5 da la ban cua 16
+
+
+def test_app_simulate_again():
+    at = new_app().run()
+    at.button(key="again").click().run()
+    assert not at.exception and at.session_state["turn"] == 1
+    at.selectbox(key="who").select("5").run()
+    assert at.session_state["turn"] == 1                      # doi lua chon khac thi khong mo phong lai
+
+
+@pytest.mark.parametrize("text", ["a b", "a b\nb c\na c", "a a", "a,b\nc,d\nd,e"])
+def test_app_tiny_upload(text):
+    at = new_app().run()
+    at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
+    at.file_uploader(key="upload").upload("mang.txt", text.encode(), "text/plain").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(at.tabs) == 5
