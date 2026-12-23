@@ -10,6 +10,10 @@ import plotly.graph_objects as go
 # 8 màu dễ phân biệt (kể cả với người mù màu); cộng đồng thứ 9 trở đi gộp vào màu xám "Khác"
 CATEGORICAL = ["#4357c6", "#e4683f", "#1a9c8c", "#873747", "#2e8fd6", "#c48a00", "#a34fb0", "#4f9a2f"]
 OTHER = "#9aa1b5"
+# mau rieng cua tung cach xep hang, giu nguyen o moi bieu do du mang lon hay nho
+MEASURE_COLORS = {"Degree": "#4357c6", "Closeness": "#e4683f", "Betweenness": "#1a9c8c", "PageRank": "#873747"}
+WAVES = ["#26357f", "#4357c6", "#6d7edb"]       # dot 1, 2, 3: cang som cang dam
+LATE = "#98a4ea"
 SURFACE = "#ffffff"
 INK = "#1b2236"
 INK_2 = "#5d6680"
@@ -91,16 +95,23 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
     on_path = set(path or [])
     fig = go.Figure()
 
-    pairs = [(u, v) for u in range(n) for v in g.adj[u] if u < v]
-    xs, ys = _edges(pos, pairs)
-    width = 0.4 if big else 0.7 if n > 80 else 1.1
-    fig.add_trace(Scatter(x=xs, y=ys, mode="lines", line=dict(color=EDGE, width=width),
-                          opacity=0.5 if big else 0.85, hoverinfo="skip", showlegend=False))
-    if path and len(path) > 1:
-        xs, ys = _edges(pos, list(zip(path[:-1], path[1:])))
-        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=INK, width=3.5),
-                                 hoverinfo="skip", showlegend=False))
+    # canh noi hai cong dong ve mau xam; canh trong cong dong mang mau cua cong dong do
+    inside, across = {}, []
+    for u in range(n):
+        for v in g.adj[u]:
+            if u < v:
+                if comm is not None and comm[u] == comm[v]:
+                    inside.setdefault(comm[u], []).append((u, v))
+                else:
+                    across.append((u, v))
+    width = 0.4 if big else 0.7 if n > 80 else 1.3
 
+    def draw_edges(pairs, color, opacity, group=None):
+        xs, ys = _edges(pos, pairs)
+        fig.add_trace(Scatter(x=xs, y=ys, mode="lines", line=dict(color=color, width=width), opacity=opacity,
+                              hoverinfo="skip", showlegend=False, legendgroup=group))
+
+    draw_edges(across, EDGE, 0.5 if big else 0.9)
     if scores:
         hi = max(scores) or 1.0
         lo_size, hi_size = (4, 22) if big else (12, 40)
@@ -129,6 +140,16 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
     else:
         labeled = set(on_path)
 
+    if comm is not None:
+        for name, color, members in buckets:
+            pairs = [e for c in {comm[u] for u in members} for e in inside.get(c, [])]
+            if pairs:
+                draw_edges(pairs, color, 0.3 if big else 0.4, name)
+    if path and len(path) > 1:
+        xs, ys = _edges(pos, list(zip(path[:-1], path[1:])))
+        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=INK, width=4),
+                                 hoverinfo="skip", showlegend=False))
+
     for name, color, members in buckets:
         hover = []
         for u in members:
@@ -148,10 +169,10 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
             text=[g.name_of[u] if u in labeled else "" for u in members],
             textposition="top center" if small_text else "middle center",
             textfont=dict(color=INK if small_text else "#ffffff", size=11 if small_text else 12, family=FONT),
-            marker=dict(size=[size[u] for u in members], color=color,
+            marker=dict(size=[size[u] for u in members], color=color, opacity=1,
                         line=dict(color=[INK if u in on_path else SURFACE for u in members],
-                                  width=[3 if u in on_path else (0.5 if big else 1.2) for u in members])),
-            hovertext=hover, hoverinfo="text", name=name,
+                                  width=[3 if u in on_path else (0.5 if big else 2) for u in members])),
+            hovertext=hover, hoverinfo="text", name=name, legendgroup=name,
             hoverlabel=dict(bgcolor=SURFACE, bordercolor=color, font=dict(family=FONT, color=INK, size=13)),
         ))
 
@@ -160,46 +181,184 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
         paper_bgcolor=SURFACE, plot_bgcolor=SURFACE, font=dict(family=FONT, color=INK_2),
         xaxis=dict(visible=False), yaxis=dict(visible=False, scaleanchor="x", scaleratio=1),
         dragmode="pan", hovermode="closest", showlegend=comm is not None,
-        legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, bgcolor="rgba(0,0,0,0)", font=dict(size=12)),
+        legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, bgcolor="rgba(0,0,0,0)", font=dict(size=12), itemsizing="constant"),
     )
     return fig
 
 
 def _base(fig, height):
+    """Kiểu chung cho biểu đồ số liệu: lưới mảnh, cột bo góc, ô thông tin nền trắng."""
     fig.update_layout(
-        height=height, margin=dict(l=8, r=8, t=8, b=8), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
-        font=dict(family=FONT, color=INK_2, size=12), showlegend=False, bargap=0.25,
-        separators=",.",
+        height=height, margin=dict(l=8, r=8, t=12, b=8), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+        font=dict(family=FONT, color=INK_2, size=12), showlegend=False, bargap=0.4, barcornerradius=4,
+        separators=",.", hoverlabel=dict(bgcolor=SURFACE, bordercolor=GRID, font=dict(family=FONT, color=INK, size=13)),
     )
-    fig.update_xaxes(gridcolor=GRID, zeroline=False, automargin=True)
-    fig.update_yaxes(gridcolor=GRID, zeroline=False, automargin=True)
+    fig.update_xaxes(gridcolor=GRID, zeroline=False, automargin=True, fixedrange=True, title_font_size=12, ticklabelstandoff=6)
+    fig.update_yaxes(gridcolor=GRID, zeroline=False, automargin=True, fixedrange=True, title_font_size=12)
     return fig
 
 
-def degree_figure(g, height=260):
-    """Phân bố bậc: số người theo số bạn."""
+def _rows(fig, count, longest):
+    """Thanh ngang: bỏ lưới và trục số vì mỗi thanh đã ghi giá trị ở đầu."""
+    _base(fig, 34 * count + 24)
+    fig.update_xaxes(visible=False, range=[0, longest * 1.15 or 1])
+    fig.update_yaxes(type="category", showgrid=False, ticksuffix="  ", tickfont=dict(color=INK, size=13))
+    fig.update_traces(width=0.6, textposition="outside", cliponaxis=False, textfont=dict(color=INK, size=12))
+    return fig
+
+
+def _columns(fig, count, height, x_title, y_title):
+    """Cột đứng có ghi số trên đầu; ít cột thì giữ cột hẹp cho cân đối."""
+    _base(fig, height)
+    fig.update_layout(bargap=max(0.35, 1 - 0.05 * count))
+    fig.update_xaxes(title_text=x_title, showgrid=False, dtick=1)
+    fig.update_yaxes(title_text=y_title, showticklabels=False, showgrid=False, rangemode="tozero")
+    fig.update_traces(textposition="outside", cliponaxis=False, textfont=dict(color=INK, size=12))
+    return fig
+
+
+def _step(top, bins=30):
+    """Độ rộng cột đẹp (1, 2, 5, 10, 20…) để biểu đồ có không quá `bins` cột."""
+    size = 1
+    while top / size > bins:
+        size = size * 5 // 2 if str(size)[0] == "2" else size * 2
+    return size
+
+
+def degree_figure(g, height=300):
+    """Phân bố bậc: số người theo số bạn (mạng lớn thì gộp thành khoảng), kèm vạch trung bình."""
+    degree = [g.degree(u) for u in range(g.num_vertices())]
+    step = _step(max(degree))
     count = {}
-    for u in range(g.num_vertices()):
-        count[g.degree(u)] = count.get(g.degree(u), 0) + 1
-    xs = sorted(count)
-    fig = go.Figure(go.Bar(x=xs, y=[count[d] for d in xs], marker_color=CATEGORICAL[0],
-                           hovertemplate="%{x} bạn: %{y} người<extra></extra>"))
-    fig.update_xaxes(title_text="Số bạn")
-    fig.update_yaxes(title_text="Số người")
-    return _base(fig, height)
+    for d in degree:
+        count[d // step] = count.get(d // step, 0) + 1
+    bins = sorted(count)
+    label = [f"{b * step} bạn" if step == 1 else f"{b * step}–{(b + 1) * step - 1} bạn" for b in bins]
+    fig = go.Figure(go.Bar(x=[b * step + (step - 1) / 2 for b in bins], y=[count[b] for b in bins],
+                           width=step * (0.5 if step == 1 else 0.88), marker_color=CATEGORICAL[0], customdata=label,
+                           hovertemplate="<b>%{customdata}</b><br>%{y:,} người<extra></extra>"))
+    _base(fig, height)
+    fig.update_xaxes(title_text="Số bạn", showgrid=False)
+    fig.update_yaxes(title_text="Số người", tickformat=",d")
+    mean = sum(degree) / len(degree)
+    fig.add_vline(x=mean, line=dict(color=INK_2, width=1.5, dash="6px,4px"))
+    fig.add_annotation(x=mean, y=1, yref="paper", text=f"Trung bình {mean:.1f} bạn".replace(".", ","),
+                       showarrow=False, xanchor="left", xshift=6, font=dict(color=INK, size=12), bgcolor=SURFACE)
+    return fig
 
 
-def ranking_figure(g, scores, order, comm, label, height=None):
+def reach_figure(counts, total, height=270):
+    """Số người cách đúng 1, 2, 3… bước; rê chuột xem số cộng dồn."""
+    steps = list(range(1, len(counts) + 1))
+    done = [sum(counts[:i]) for i in steps]
+    fig = go.Figure(go.Bar(
+        x=steps, y=counts, marker_color=CATEGORICAL[0], text=[f"{c:,}".replace(",", ".") for c in counts],
+        customdata=[(d, 100 * d / total) for d in done],
+        hovertemplate="<b>Cách %{x} bước</b><br>%{y:,} người<br>Cộng dồn: %{customdata[0]:,} người "
+                      "(%{customdata[1]:.0f}% mạng)<extra></extra>"))
+    return _columns(fig, len(counts), height, "Số bước", "Số người")
+
+
+def community_figure(comm, height=270):
+    """Số người trong từng cộng đồng, cùng màu và số thứ tự với hình mạng."""
+    groups, colors = groups_of(comm), community_colors(comm)
+    fig = go.Figure(go.Bar(
+        x=list(range(1, len(groups) + 1)), y=[len(m) for m in groups], marker_color=[colors[comm[m[0]]] for m in groups],
+        text=[f"{len(m):,}".replace(",", ".") for m in groups],
+        customdata=[100 * len(m) / len(comm) for m in groups],
+        hovertemplate="<b>Cộng đồng %{x}</b><br>%{y:,} người (%{customdata:.1f}% mạng)<extra></extra>"))
+    return _columns(fig, len(groups), height, "Cộng đồng", "Số người")
+
+
+def ranking_figure(g, scores, order, comm, label):
     """Thanh ngang cho top k, màu theo cộng đồng của từng người."""
     colors, number = community_colors(comm), community_number(comm)
     order = list(reversed(order))               # nguoi dung dau nam tren cung
     fig = go.Figure(go.Bar(
         x=[scores[u] for u in order], y=[g.name_of[u] for u in order], orientation="h",
-        marker_color=[colors[comm[u]] for u in order],
-        text=[f"{scores[u]:.4f}".replace(".", ",") for u in order], textposition="outside", cliponaxis=False,
-        customdata=[number[comm[u]] for u in order],
-        hovertemplate="<b>%{y}</b><br>" + label + ": %{x:.4f}<br>Cộng đồng %{customdata}<extra></extra>",
+        marker_color=[colors[comm[u]] for u in order], text=[f"{scores[u]:.4f}".replace(".", ",") for u in order],
+        customdata=[(number[comm[u]], g.degree(u)) for u in order],
+        hovertemplate="<b>Người %{y}</b><br>" + label + ": %{x:.4f}<br>Số bạn: %{customdata[1]}"
+                      "<br>Cộng đồng %{customdata[0]}<extra></extra>",
     ))
-    fig.update_yaxes(type="category", gridcolor=SURFACE, automargin=True, ticksuffix="  ")
-    fig.update_xaxes(range=[0, max(scores[u] for u in order) * 1.2], automargin=True)
-    return _base(fig, height or 28 * len(order) + 50)
+    return _rows(fig, len(order), max(scores[u] for u in order))
+
+
+def spread_figure(g, pos, rounds, height=480):
+    """Mạng tô màu theo đợt biết tin: đậm là biết sớm, xám là chưa biết."""
+    n = g.num_vertices()
+    big = n > 500
+    Scatter = go.Scattergl if big else go.Scatter
+    xs, ys = _edges(pos, [(u, v) for u in range(n) for v in g.adj[u] if u < v])
+    fig = go.Figure(Scatter(x=xs, y=ys, mode="lines", line=dict(color=EDGE, width=0.4 if big else 1),
+                            opacity=0.5 if big else 0.85, hoverinfo="skip", showlegend=False))
+    informed = {u for r in rounds for u in r}
+    late = [u for r in rounds[4:] for u in r]
+    buckets = [("Chưa biết tin", "#d5d9e4", [u for u in range(n) if u not in informed]),
+               ("Người khởi đầu", CATEGORICAL[1], rounds[0])]
+    buckets += [(f"Đợt {i}", c, r) for i, (c, r) in enumerate(zip(WAVES, rounds[1:4]), 1)]
+    buckets.append(("Đợt 4 trở đi", LATE, late))
+    text = n <= 50
+    for name, color, members in buckets:
+        if not members:
+            continue
+        fig.add_trace(Scatter(
+            x=pos[members, 0], y=pos[members, 1], mode="markers+text" if text else "markers",
+            text=[g.name_of[u] for u in members], textposition="middle center",
+            textfont=dict(color=INK if color in ("#d5d9e4", LATE) else "#ffffff", size=12, family=FONT),
+            marker=dict(size=5 if big else 24 if text else 11, color=color, line=dict(color=SURFACE, width=0.5 if big else 2)),
+            hovertemplate="<b>%{text}</b><br>" + name + "<extra></extra>", name=f"{name} ({len(members)} người)",
+        ))
+    fig.update_layout(
+        height=height, margin=dict(l=0, r=0, t=4, b=0), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+        font=dict(family=FONT, color=INK_2), xaxis=dict(visible=False),
+        yaxis=dict(visible=False, scaleanchor="x", scaleratio=1), dragmode="pan", hovermode="closest",
+        legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=12), itemsizing="constant"),
+    )
+    return fig
+
+
+def growth_figure(rounds, n, height=220):
+    """Tổng số người biết tin sau mỗi đợt kể."""
+    total = [sum(map(len, rounds[:i + 1])) for i in range(len(rounds))]
+    last = len(total) - 1
+    fig = go.Figure(go.Scatter(
+        x=list(range(len(total))), y=total, mode="lines+markers+text", line=dict(color=CATEGORICAL[0], width=2),
+        marker=dict(size=8, color=CATEGORICAL[0], line=dict(color=SURFACE, width=2)), fill="tozeroy", fillcolor="rgba(67,87,198,.10)",
+        text=["" if i < last else f"{total[i]:,} người".replace(",", ".") for i in range(len(total))],
+        textposition="top left", textfont=dict(color=INK, size=12), cliponaxis=False,
+        customdata=[(len(r), 100 * t / n) for r, t in zip(rounds, total)],
+        hovertemplate="<b>Đợt %{x}</b><br>Thêm %{customdata[0]:,} người<br>Tổng %{y:,} người "
+                      "(%{customdata[1]:.0f}% mạng)<extra></extra>"))
+    _base(fig, height)
+    fig.update_xaxes(title_text="Đợt kể", showgrid=False, tickformat="d", dtick=1 if last <= 20 else None)
+    fig.update_yaxes(title_text="Số người biết tin", tickformat=",d", range=[0, total[-1] * 1.2], nticks=5)
+    return fig
+
+
+def bar_figure(values, unit):
+    """Thanh ngang so các cách chọn người khởi đầu, cao nhất nằm trên cùng."""
+    names = sorted(values, key=lambda k: values[k])
+    fig = go.Figure(go.Bar(
+        x=[values[k] for k in names], y=names, orientation="h",
+        marker_color=[MEASURE_COLORS.get(k, OTHER) for k in names],
+        text=[f"{values[k]:,.1f}".translate(str.maketrans(",.", ".,")) for k in names],
+        hovertemplate="<b>%{y}</b><br>%{x:,.1f} " + unit + "<extra></extra>",
+    ))
+    return _rows(fig, len(names), max(values.values()))
+
+
+def removal_figure(curves, n, height=380):
+    """Tỉ lệ người còn trong nhóm lớn nhất theo tỉ lệ người đã xoá; xoá ngẫu nhiên là đường xám nét đứt."""
+    fig = go.Figure()
+    for name, curve in curves.items():
+        color = MEASURE_COLORS.get(name)
+        fig.add_trace(go.Scatter(x=[100 * i / n for i in range(n + 1)], y=[100 * c / n for c in curve], mode="lines",
+                                 name=name, line=dict(color=color or INK_2, width=2, dash=None if color else "6px,4px"),
+                                 hovertemplate="%{y:.1f}%"))
+    _base(fig, height)
+    fig.update_xaxes(title_text="Tỉ lệ người đã xoá", ticksuffix="%", showgrid=False, range=[0, 100], hoverformat=".1f",
+                     showspikes=True, spikemode="across", spikethickness=1, spikecolor=OTHER, spikedash="solid")
+    fig.update_yaxes(title_text="Nhóm lớn nhất còn lại", ticksuffix="%", range=[0, 104], tickvals=[0, 25, 50, 75, 100])
+    fig.update_layout(showlegend=True, hovermode="x unified", legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
+    return fig

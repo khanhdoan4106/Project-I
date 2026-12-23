@@ -38,6 +38,8 @@ def spearman(a, b):
     cov = sum((x - ma) * (y - mb) for x, y in zip(ra, rb))
     va = sum((x - ma) ** 2 for x in ra)
     vb = sum((y - mb) ** 2 for y in rb)
+    if va == 0 or vb == 0:
+        return float(ra == rb)               # moi nguoi bang diem nhau: khong chia duoc
     return cov / (va * vb) ** 0.5
 
 

@@ -1,6 +1,6 @@
 # Phân tích mạng xã hội và phát hiện cộng đồng
 
-Đây là repo Project 1 của mình. Đề tài là tự cài đặt các thuật toán trên đồ thị để phân tích một mạng xã hội: tìm các nhóm người liên thông, đường đi ngắn nhất giữa hai người, đo xem ai là người quan trọng trong mạng (Degree, Closeness, Betweenness, PageRank) và chia mạng thành các cộng đồng bằng thuật toán Louvain. Thư viện NetworkX chỉ dùng để đối chiếu xem kết quả mình tự cài có đúng không.
+Đây là repo Project 1 của mình. Đề tài là tự cài đặt các thuật toán trên đồ thị để phân tích một mạng xã hội: tìm các nhóm người liên thông, đường đi ngắn nhất giữa hai người, đo xem ai là người quan trọng trong mạng (Degree, Closeness, Betweenness, PageRank), chia mạng thành các cộng đồng bằng thuật toán Louvain, mô phỏng lan truyền thông tin, dự đoán cặp người sẽ kết bạn và kiểm tra độ bền của mạng khi mất dần người. Thư viện NetworkX chỉ dùng để đối chiếu xem kết quả mình tự cài có đúng không.
 
 Dữ liệu thử nghiệm gồm mạng Karate Club (có sẵn trong NetworkX) và bộ dữ liệu Facebook ego network của SNAP (xem [data/README.md](data/README.md)).
 
@@ -11,7 +11,7 @@ src/sna/     mã nguồn các thuật toán
 app.py       giao diện web (Streamlit)
 web/         phần vẽ hình cho giao diện web
 tests/       các file test chạy bằng pytest
-scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo)
+scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo, thực nghiệm mở rộng)
 docs/        kết quả thực nghiệm
 data/        dữ liệu (dữ liệu thô để trong data/raw/, không đẩy lên repo)
 ```
@@ -43,4 +43,4 @@ Sau khi cài thư viện, chạy trong thư mục repo:
 streamlit run app.py
 ```
 
-Trình duyệt sẽ mở trang web gồm 4 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo. Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình.
+Trình duyệt sẽ mở trang web gồm 5 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo, mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền của mạng). Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình.

@@ -1,28 +1,34 @@
 """Giao diện web của dự án. Chạy:  streamlit run app.py
 
-Bốn trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo.
+Năm trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo,
+mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền).
 Mọi thuật toán lấy từ src/sna; phần vẽ hình nằm trong web/viz.py.
 """
 
+import base64
+import random
 import sys
+from html import escape
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
-import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
 from sna.centrality import betweenness_centrality, closeness_centrality, degree_centrality  # noqa: E402
 from sna.compare import overlap, rank_of, ranking, spearman  # noqa: E402
 from sna.graph import Graph  # noqa: E402
 from sna.io import load_graph, read_edges  # noqa: E402
+from sna.linkpred import adamic_adar, common_neighbors, jaccard, suggest  # noqa: E402
 from sna.louvain import louvain, modularity  # noqa: E402
 from sna.pagerank import pagerank  # noqa: E402
+from sna.robustness import largest_component_curve, robustness_index  # noqa: E402
+from sna.spread import average_spread, cascade, random_spread  # noqa: E402
 from sna.stats import summary  # noqa: E402
 from sna.traversal import bfs_distances, shortest_path  # noqa: E402
-from web import viz  # noqa: E402
+from web import overview, viz  # noqa: E402
 
 DATA = ROOT / "data"
 KARATE = "Karate Club (34 người)"
@@ -35,11 +41,30 @@ MEASURES = {
     "PageRank (ảnh hưởng)": pagerank,
 }
 SHORT = {name: name.split(" (") for name in MEASURES}   # "Degree (số bạn)" -> ["Degree", "số bạn)"]
+LINK_SCORES = {"Adamic–Adar": adamic_adar, "Số bạn chung": common_neighbors, "Jaccard": jaccard}
+RANDOM = "Ngẫu nhiên"
 SLOW = 1500   # tu so nguoi nay, Closeness va Betweenness mat tu vai giay toi vai phut
 
-st.set_page_config(page_title="Phân tích mạng xã hội", layout="wide")
-st.markdown(
-    """<style>
+
+# mau nen sang -> mau tuong ung tren thanh ben xanh dam
+NIGHT = {"#ffffff": "#39456b", "#eef0f7": "#1b2236", "#dce2ef": "#141a2b", "#cdd5e8": "#121727", "#dbe1ef": "#27314e"}
+
+
+def svg_uri(name, night=False):
+    svg = (ROOT / "web" / "static" / name).read_text(encoding="utf-8")
+    if night:
+        for light, dark in NIGHT.items():
+            svg = svg.replace(light, dark)
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+# chu HUST chim duoi nen; thanh ben co them duong vi mach o phia tren va phia duoi
+BACKGROUND = {"HUST_SANG": svg_uri("hust.svg"), "HUST_TOI": svg_uri("hust.svg", night=True),
+              "MACH_TOI": svg_uri("mach.svg", night=True)}
+
+
+st.set_page_config(page_title="Phân tích mạng xã hội", page_icon=":material/hub:", layout="wide")
+CSS = """<style>
     .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
     [class*="st-key-card"] { background: #ffffff; border: 1px solid #dfe3ee; border-radius: 14px;
         padding: 18px 20px 14px; box-shadow: 0 1px 2px rgba(27,34,54,.05), 0 8px 24px rgba(27,34,54,.08); }
@@ -49,7 +74,6 @@ st.markdown(
     [class*="st-key-stat"] [data-testid="stMetricLabel"] p { font-size: .8rem; color: #a9b2cc; }
     [class*="st-key-stat"] [data-testid="stMetricValue"] { color: #ffffff; font-size: 1.4rem; font-weight: 600; }
     [class*="st-key-card_kpi"] [data-testid="stMetricValue"] { font-size: 1.9rem; font-weight: 600; }
-    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] { color: #a9b2cc; }
     [data-testid="stSidebar"] { box-shadow: 4px 0 24px rgba(27,34,54,.18); }
     [data-testid="stSidebar"] h2 { font-size: 1rem; margin-top: .4rem; }
     .stTabs [role="tablist"] { gap: 4px; background: #e1e5f0; padding: 4px; border-radius: 12px; width: fit-content;
@@ -67,44 +91,123 @@ st.markdown(
     .dot { width: 10px; height: 10px; border-radius: 50%; display: inline-block; }
     .arrow { color: #5d6680; padding: 0 4px; }
     .mx-title { font-weight: 600; font-size: .95rem; margin: 6px 0 6px; color: #1b2236; }
-    .mx { border-collapse: separate; border-spacing: 0; width: 100%; table-layout: fixed;
+    .mx-wrap { overflow-x: auto; }
+    .mx { border-collapse: separate; min-width: 360px; border-spacing: 0; width: 100%; table-layout: fixed;
         border: 1px solid #dfe3ee !important; border-radius: 10px; overflow: hidden; }
     .mx tr { background: transparent !important; border: 0 !important; }
     .mx th, .mx td { border: 0 !important; border-right: 1px solid #e6e9f2 !important; border-bottom: 1px solid #e6e9f2 !important; padding: 0; }
     .mx tr > :last-child { border-right: 0 !important; }
     .mx tbody tr:last-child > * { border-bottom: 0 !important; }
-    .mx th { background: #f4f5fa !important; font-weight: 600; color: #1b2236; font-size: .86rem; text-align: center; padding: 8px 4px; }
-    .mx th.mx-row { text-align: left; padding: 0 12px; }
-    .mx-sub { display: block; font-weight: 400; color: #5d6680; font-size: .76rem; }
+    .mx th { background: #f4f5fa !important; font-weight: 600; color: #1b2236; font-size: .68rem; text-align: center; padding: 8px 1px; white-space: nowrap; }
+    .mx th.mx-row { text-align: left; padding: 0 6px; }
+    .mx th:first-child { width: 82px; }
+    .mx-sub { display: block; font-weight: 400; color: #5d6680; font-size: .7rem; }
     .mx-cell { display: flex; align-items: center; justify-content: center; height: 46px; font-weight: 600; font-variant-numeric: tabular-nums; }
     .mx-diag { background: #f7f8fb; color: #b3b9c9; font-weight: 400; }
     .mx-hi { box-shadow: inset 0 0 0 2.5px #1b2236; }
     .mx-lo { box-shadow: inset 0 0 0 2.5px #e4683f; }
+    .ms { font-family: "Material Symbols Rounded"; font-size: 1.15rem; line-height: 1; vertical-align: -3px;
+        margin-right: 8px; color: #4357c6; font-weight: 400; }
+    h1 [role="img"], h2 [role="img"], h3 [role="img"], [role="tab"] [role="img"], [data-testid="stMetricLabel"] [role="img"] {
+        margin-right: 6px; font-size: 1.25em; vertical-align: -.22em !important; }
+    h1 [role="img"], h3 [role="img"], [data-testid="stMetricLabel"] [role="img"], [role="tab"][aria-selected="true"] [role="img"] { color: #4357c6; }
+    [data-testid="stSidebar"] h2 [role="img"] { color: #9aa8ff; }
+    .tb-wrap { overflow-x: auto; border: 1px solid #dfe3ee; border-radius: 10px; margin-bottom: 4px; }
+    .tb { width: 100%; border-collapse: collapse; margin: 0 !important; font-size: .88rem; color: #1b2236; }
+    .tb tr, .tb th, .tb td { border: 0 !important; }
+    .tb th { background: #f4f5fa; color: #5d6680; font-weight: 600; font-size: .78rem; text-align: left; padding: 9px 9px !important; white-space: nowrap; }
+    .tb td { padding: 8px 9px !important; border-top: 1px solid #edeff5 !important; vertical-align: middle; }
+    .tb tbody tr:hover { background: #f7f8fc; }
+    .tb .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tb .wide { min-width: 260px; color: #4c5571; line-height: 1.5; }
+    .rank { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
+        background: #eef0f7; color: #4c5571; font-size: .78rem; font-weight: 600; }
+    .rank.top { background: #1b2236; color: #ffffff; }
+    .meter { display: flex; align-items: center; gap: 8px; min-width: 110px; }
+    .meter i { flex: 1; height: 6px; border-radius: 3px; background: #e8ebfa; overflow: hidden; }
+    .meter i b { display: block; height: 100%; border-radius: 3px; background: #4357c6; }
+    .meter span { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
+    .tag { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
     .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: .82rem; color: #5d6680; margin-top: 8px; }
     .ramp { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #dde1f6, #4357c6); display: inline-block; vertical-align: middle; margin: 0 6px; }
     .key { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: -2px; margin-right: 5px; background: #fff; }
-    </style>""",
-    unsafe_allow_html=True,
-)
+    [class*="st-key-stat"] { position: relative; }
+    [class*="st-key-stat"] [class*="st-key-why"] { position: absolute; top: 2px; right: 2px; width: auto !important; }
+    [class*="st-key-why"] button { min-height: 0 !important; width: 28px; height: 28px; padding: 0 !important; color: #a9b2cc; }
+    [class*="st-key-why"] button:hover { color: #ffb899; }
+    .ex { color: #1b2236; font-size: .93rem; line-height: 1.55; }
+    .ex p { margin: 0 0 10px; }
+    .ex-title { font-weight: 600; font-size: 1.1rem; margin-bottom: 4px; }
+    .ex figure { margin: 0; padding: 14px 12px 10px; background: #1b2236; border-radius: 10px; text-align: center; }
+    .ex img { width: 100%; max-width: 280px; height: auto; }
+    .ex figcaption { font-size: .8rem; color: #c3cae0; margin-top: 4px; }
+    [class*="st-key-formula"] { background: #ffffff; border: 1px solid #dfe3ee; border-radius: 10px; padding: 10px 14px; }
+    [class*="st-key-formula"] .katex-display { margin: 6px 0 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+    [class*="st-key-formula"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+    .ex-label { font-size: .8rem; font-weight: 600; color: #5d6680; }
+    .ex-sub { font-size: .85rem; color: #4c5571; text-align: center; }
+    .reading { font-size: .84rem; line-height: 1.55; color: #c3cae0; margin-top: 4px; }
+    .reading b { color: #ffffff; }
+    [data-testid="stSidebar"] code { background: #323c5a; color: #e9ecf5; }
+    [data-testid="stMain"] [data-testid="stCaptionContainer"] { color: #4c5571; opacity: 1; }
+    /* chu HUST chim o khoang trong ben phai tieu de */
+    [data-testid="stMain"] { background: url("HUST_SANG") no-repeat right 24px top 24px / min(470px, calc(100vw - 1070px)); }
+    [data-testid="stSidebar"] { background: url("HUST_TOI") no-repeat center bottom 12px / 210px,
+        linear-gradient(transparent 30px, #1b2236 95px, #1b2236 calc(100% - 170px), transparent calc(100% - 90px)), url("MACH_TOI") #1b2236; }
+    @media (max-width: 1240px) { [data-testid="stMain"] { background: none; } }
+    </style>"""
+for name, uri in BACKGROUND.items():
+    CSS = CSS.replace(name, uri)
+st.markdown(CSS, unsafe_allow_html=True)
 
 
-def card(key, title=None, note=None):
-    """Khối trắng có bóng; dùng với `with card("ten"):`."""
+def card(key, title=None, note=None, icon=None):
+    """Khối trắng có bóng; dùng với `with card("ten"):`. icon là tên biểu tượng Material."""
     box = st.container(key=f"card_{key}")
     if title:
-        box.subheader(title)
+        box.subheader(f":material/{icon}: {title}" if icon else title, anchor=False)
     if note:
         box.markdown(f'<p class="card-note">{note}</p>', unsafe_allow_html=True)
     return box
 
 
 def note(html):
-    st.markdown(f'<div class="note">{html}</div>', unsafe_allow_html=True)
+    st.markdown(f'<div class="note"><span class="ms" aria-hidden="true">lightbulb</span>{html}</div>', unsafe_allow_html=True)
 
 
-def plot(fig, key):
-    st.plotly_chart(fig, use_container_width=True, theme=None, key=key,
-                    config={"scrollZoom": True, "displaylogo": False, "modeBarButtonsToRemove": ["select2d", "lasso2d"]})
+def table(head, rows):
+    """Bảng dùng chung. head: danh sách (tên cột, lớp CSS); ô là HTML nên tên người phải qua escape trước."""
+    th = "".join(f'<th class="{cls}">{name}</th>' for name, cls in head)
+    body = "".join("<tr>" + "".join(f'<td class="{cls}">{cell}</td>' for (_, cls), cell in zip(head, row)) + "</tr>" for row in rows)
+    st.markdown(f'<div class="tb-wrap"><table class="tb"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>',
+                unsafe_allow_html=True)
+
+
+def rank_badge(i):
+    return f'<span class="rank{" top" if i <= 3 else ""}">{i}</span>'
+
+
+def meter(value, top, text):
+    """Thanh nhỏ trong ô bảng, dài theo tỉ lệ so với giá trị lớn nhất."""
+    return f'<div class="meter"><i><b style="width:{100 * value / (top or 1):.0f}%"></b></i><span>{text}</span></div>'
+
+
+def tag(u, comm):
+    """Chấm màu và số thứ tự cộng đồng của người u."""
+    color = viz.community_colors(comm)[comm[u]]
+    return f'<span class="tag"><span class="dot" style="background:{color}"></span>{viz.community_number(comm)[comm[u]]}</span>'
+
+
+def vn(x, digits=0):
+    """Số kiểu Việt Nam: 4.039 và 0,416."""
+    return f"{x:,.{digits}f}".translate(str.maketrans(",.", ".,"))
+
+
+def plot(fig, key, network=False):
+    # chi hinh mang moi can phong to va keo; bieu do so lieu an thanh cong cu cho gon
+    st.plotly_chart(fig, width="stretch", theme=None, key=key,
+                    config={"scrollZoom": network, "displayModeBar": None if network else False, "displaylogo": False,
+                            "modeBarButtonsToRemove": ["select2d", "lasso2d"]})
 
 
 # ------------------------------------------------------------------ dữ liệu và tính toán (có cache)
@@ -132,7 +235,7 @@ def load_data(name, k=0, content=None):
         return subgraph_first(read_edges(DATA / "facebook_combined.txt"), k), None
     g = Graph()
     assert content is not None  # tệp tải lên luôn có nội dung ở nhánh này
-    for line in content.decode("utf-8", errors="replace").splitlines():
+    for line in content.decode("utf-8-sig", errors="replace").splitlines():
         parts = line.replace(",", " ").replace("\t", " ").split()
         if len(parts) >= 2 and not line.startswith("#"):
             g.add_edge(parts[0], parts[1])
@@ -155,6 +258,23 @@ def positions(key, _g):
     return viz.layout(_g)
 
 
+@st.cache_data(show_spinner="Đang mô phỏng lan truyền…")
+def spread_means(key, names, k, p, runs, _g):
+    means = {SHORT[m][0]: average_spread(_g, ranking(measure(key, m, _g))[:k], p, runs) for m in names}
+    means[RANDOM] = random_spread(_g, k, p, runs)
+    return means
+
+
+@st.cache_data(show_spinner="Đang thử xoá dần từng người…")
+def removal_curves(key, names, _g, shuffles=20):
+    n = _g.num_vertices()
+    curves = {SHORT[m][0]: largest_component_curve(_g, ranking(measure(key, m, _g))) for m in names}
+    rnd = random.Random(42)
+    runs = [largest_component_curve(_g, rnd.sample(range(n), n)) for _ in range(shuffles)]
+    curves[RANDOM] = [sum(c) / shuffles for c in zip(*runs)]
+    return curves
+
+
 def accuracy(comm, truth):
     """Ghép mỗi cộng đồng với nhóm thật chiếm đa số trong nó, đếm số người đúng nhóm."""
     right = 0
@@ -166,7 +286,7 @@ def accuracy(comm, truth):
 
 def chain_html(g, path, comm):
     colors = viz.community_colors(comm)
-    chips = [f'<span class="chip"><span class="dot" style="background:{colors[comm[u]]}"></span>{g.name_of[u]}</span>'
+    chips = [f'<span class="chip"><span class="dot" style="background:{colors[comm[u]]}"></span>{escape(g.name_of[u])}</span>'
              for u in path]
     return '<div class="chain">' + '<span class="arrow">→</span>'.join(chips) + "</div>"
 
@@ -204,16 +324,16 @@ def matrix_html(values, fmt, symbol):
     if lo_pair:
         a, b = sorted(lo_pair, key=names.index)
         text += f'; <b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> khác nhau nhiều nhất ({symbol} = {fmt.format(lo).replace(".", ",")})'
-    html = f'<table class="mx"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table>'
+    html = f'<div class="mx-wrap"><table class="mx"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
     return text + ".", html
 
 
 # ------------------------------------------------------------------ thanh bên
-st.title("Phân tích mạng xã hội và phát hiện cộng đồng")
-st.caption("Mỗi người là một nút, mỗi quan hệ bạn bè là một cạnh. Màu trên mọi hình là cộng đồng do Louvain tìm ra.")
+st.title(":material/hub: Phân tích mạng xã hội và phát hiện cộng đồng", anchor=False)
+st.caption("Mỗi người là một nút, mỗi quan hệ bạn bè là một cạnh. Màu nút là cộng đồng do Louvain tìm ra (riêng hình lan truyền tô theo đợt biết tin).")
 
 with st.sidebar:
-    st.header("Dữ liệu")
+    st.header(":material/database: Dữ liệu", anchor=False)
     choice = st.selectbox("Bộ dữ liệu", [KARATE, FACEBOOK, UPLOAD], key="dataset")
     if choice == FACEBOOK:
         k = st.select_slider("Số người lấy từ mạng Facebook", [100, 250, 500, 1000, 2000, 4039], value=500, key="fb_k",
@@ -238,48 +358,71 @@ if g.num_vertices() == 0:
 
 n = g.num_vertices()
 info = summary(g)
-with st.sidebar:
-    st.header("Tổng quan mạng")
-    stats = [("Số người", f"{info['n']:,}".replace(",", ".")), ("Số quan hệ", f"{info['m']:,}".replace(",", ".")),
-             ("Bạn TB", f"{info['avg_degree']:.1f}".replace(".", ",")), ("Bạn tối đa", info["max_degree"]),
-             ("Thành phần", info["components"]), ("Mật độ", f"{info['density']:.3f}".replace(".", ","))]
+
+
+@st.dialog("Con số này nghĩa là gì?", icon=":material/help:")
+def show_help(label, title):
+    star = g.name_of[max(range(n), key=g.degree)]
+    meaning, formula, symbols, here, result = overview.explain(label, info, star, vn)
+    st.html(overview.intro_html(label, title, meaning))
+    for name, tex, text in [("Cách tính", formula, symbols), ("Mạng đang xem", here, result)]:
+        with st.container(key=f"formula_{name}", gap=None):
+            st.html(f'<div class="ex-label">{name}</div>')
+            st.latex(tex)
+            st.html(f'<div class="ex-sub">{text}</div>')
+
+
+@st.fragment   # bam (?) chi chay lai phan nay, khong tinh lai ca trang
+def show_overview():
+    # (nhãn trên thẻ, tên đầy đủ, giá trị)
+    stats = [("Số người", "Số người", vn(info["n"])), ("Số quan hệ", "Số quan hệ", vn(info["m"])),
+             ("Bạn TB", "Số bạn trung bình", vn(info["avg_degree"], 1)), ("Bạn tối đa", "Số bạn nhiều nhất", vn(info["max_degree"])),
+             ("Thành phần", "Thành phần liên thông", vn(info["components"])), ("Mật độ", "Mật độ của mạng", vn(info["density"], 3))]
     for row in range(0, len(stats), 2):
-        for col, (label, value) in zip(st.columns(2), stats[row:row + 2]):
-            col.container(key=f"stat_{label}").metric(label, value)
-    st.caption("Bạn TB: số bạn trung bình. Thành phần: số nhóm rời nhau, không ai trong nhóm này quen ai ở nhóm kia.")
+        for col, (label, title, value) in zip(st.columns(2, gap="small"), stats[row:row + 2]):
+            with col.container(key=f"stat_{label}"):
+                st.metric(label, value)
+                if st.button(":material/help:", type="tertiary", help=f"Giải thích: {title}", key=f"why_{label}"):
+                    show_help(label, title)
+    st.markdown(f'<div class="reading">{overview.reading(info, vn)}</div>', unsafe_allow_html=True)
+
+
+with st.sidebar:
+    st.header(":material/monitoring: Tổng quan mạng", anchor=False)
+    show_overview()
 
 if n > SLOW:
-    st.warning(f"Mạng có {n:,} người: Closeness và Betweenness có thể mất vài phút ở lần tính đầu.".replace(",", "."))
+    st.warning(f"Mạng có {vn(n)} người: Closeness và Betweenness có thể mất vài phút ở lần tính đầu.")
 
 comm, q = communities(key, g)
 pos = positions(key, g)
 groups = viz.groups_of(comm)
-number = viz.community_number(comm)
-tab_net, tab_path, tab_comm, tab_rank = st.tabs(["Mạng lưới", "Tìm đường nối", "Cộng đồng", "Xếp hạng ảnh hưởng"])
+people = sorted(g.name_of, key=lambda s: (0, int(s), "") if s.isdigit() else (1, 0, s))
 
 # ------------------------------------------------------------------ 1. mạng lưới
-with tab_net:
+@st.fragment
+def show_net():
     with card("net_controls"):
-        c1, c2, c3 = st.columns(3)
+        c1, c2, c3 = st.columns(3, vertical_alignment="center")
         color_comm = c1.toggle("Tô màu theo cộng đồng", value=True, key="color_comm")
         size_by = c2.selectbox("Kích thước nút theo", ["Đồng đều"] + list(MEASURES), key="size_by")
         label_mode = c3.selectbox("Nhãn nút", ["Tự động", "Tất cả", "Không"], key="label_mode")
     scores = None if size_by == "Đồng đều" else measure(key, size_by, g)
     title = "Dữ liệu tải lên" if choice == UPLOAD else choice.split(" (")[0]
-    with card("net", f"{title} – {n:,} người".replace(",", "."),
-              "Rê chuột vào nút để xem thông tin, cuộn để phóng to, kéo để di chuyển, bấm chú giải để ẩn/hiện cộng đồng."):
+    with card("net", f"{title} – {vn(n)} người",
+              "Rê chuột vào nút để xem thông tin, cuộn để phóng to, kéo để di chuyển, bấm chú giải để ẩn/hiện cộng đồng.", icon="hub"):
         plot(viz.network_figure(g, pos, comm if color_comm else None, scores, SHORT.get(size_by, [""])[0],
-                                labels={"Tự động": "auto", "Tất cả": "all", "Không": "none"}[label_mode]), "plot_net")
-    with card("degree", "Phân bố số bạn", "Số người theo số bạn; đuôi dài bên phải là vài người có rất nhiều quan hệ."):
+                                labels={"Tự động": "auto", "Tất cả": "all", "Không": "none"}[label_mode]), "plot_net", network=True)
+    with card("degree", "Phân bố số bạn", "Số người theo số bạn; đuôi dài bên phải là vài người có rất nhiều quan hệ.", icon="bar_chart"):
         plot(viz.degree_figure(g), "plot_degree")
 
 # ------------------------------------------------------------------ 2. tìm đường
-with tab_path:
-    names = sorted(g.name_of, key=lambda s: (0, int(s), "") if s.isdigit() else (1, 0, s))
+@st.fragment
+def show_path():
     with card("path_controls"):
         c1, c2 = st.columns(2)
-        src = c1.selectbox("Người thứ nhất", names, index=0, key="src")
-        dst = c2.selectbox("Người thứ hai", names, index=len(names) - 1, key="dst")
+        src = c1.selectbox("Người thứ nhất", people, index=0, key="src")
+        dst = c2.selectbox("Người thứ hai", people, index=len(people) - 1, key="dst")
     s, t = g.id_of[src], g.id_of[dst]
     if s == t:
         st.warning("Hãy chọn hai người khác nhau.")
@@ -288,83 +431,78 @@ with tab_path:
         if path is None:
             st.error("Hai người này nằm ở hai nhóm rời nhau nên không có đường nối.")
         else:
-            with card("path", f"Đường nối {src} và {dst}"):
-                st.success(f"Đường ngắn nhất (BFS) dài {len(path) - 1} bước: " + " → ".join(g.name_of[u] for u in path))
+            with card("path", f"Đường nối người {src} và người {dst}", icon="route"):
+                st.success(f"Đường ngắn nhất dài {len(path) - 1} bước" +
+                           (f", qua {len(path) - 2} người trung gian." if len(path) > 2 else ": hai người là bạn của nhau."))
                 st.markdown(chain_html(g, path, comm), unsafe_allow_html=True)
-                plot(viz.network_figure(g, pos, comm, path=path), "plot_path")
+                plot(viz.network_figure(g, pos, comm, path=path), "plot_path", network=True)
     dist = bfs_distances(g, s)
     far = max(dist)
-    with card("reach", f"Từ {src} đi được tới bao nhiêu người?", "Số người cách đúng 1, 2, 3… bước (bạn, bạn của bạn…), tính bằng BFS."):
+    with card("reach", f"Từ người {src} đi được tới bao nhiêu người?", "Số người cách đúng 1, 2, 3… bước (bạn, bạn của bạn…), tính bằng BFS.", icon="social_distance"):
         counts = [sum(1 for d in dist if d == step) for step in range(1, far + 1)]
         unreachable = sum(1 for d in dist if d == -1)
-        df = pd.DataFrame({"Số bước": range(1, far + 1), "Số người": counts,
-                           "Cộng dồn": pd.Series(counts).cumsum()})
-        msg = f"Xa nhất là <b>{far}</b> bước; trong 2 bước đã chạm tới <b>{sum(counts[:2])}</b> người."
+        msg = f"Xa nhất là <b>{far}</b> bước; trong 2 bước đã chạm tới <b>{vn(sum(counts[:2]))}</b> người."
         if unreachable:
-            msg += f" Có <b>{unreachable}</b> người không có đường nối tới {src}."
+            msg += f" Có <b>{vn(unreachable)}</b> người không có đường nối tới người này."
         note(msg)
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        if counts:
+            plot(viz.reach_figure(counts, n), "plot_reach")
 
 # ------------------------------------------------------------------ 3. cộng đồng
-with tab_comm:
+@st.fragment
+def show_comm():
     pr = measure(key, "PageRank (ảnh hưởng)", g)
     m1, m2, m3 = st.columns(3)
     with m1.container(key="card_kpi_groups"):
-        st.metric("Số cộng đồng", len(groups))
+        st.metric(":material/groups: Số cộng đồng", len(groups))
     with m2.container(key="card_kpi_q"):
-        st.metric("Modularity Q", f"{q:.4f}".replace(".", ","), help="Càng gần 1, các cộng đồng càng tách bạch")
+        st.metric(":material/donut_small: Modularity Q", vn(q, 4), help="Càng gần 1, các cộng đồng càng tách bạch")
     with m3.container(key="card_kpi_truth"):
         if truth:
             right = accuracy(comm, truth)
-            st.metric("Xếp đúng nhóm thật", f"{right}/{n}", help="Mỗi cộng đồng ghép với phe thật chiếm đa số trong nó")
+            st.metric(":material/task_alt: Xếp đúng nhóm thật", f"{right}/{n}", help="Mỗi cộng đồng ghép với phe thật chiếm đa số trong nó")
         else:
-            st.metric("Cộng đồng lớn nhất", f"{len(groups[0])} người")
-    with card("comm", "Các cộng đồng tìm được", "Thuật toán Louvain, tối ưu modularity."):
-        plot(viz.network_figure(g, pos, comm), "plot_comm")
-    with card("comm_table", "Thành viên từng cộng đồng", "Người ảnh hưởng nhất = PageRank cao nhất trong nhóm."):
-        colors = viz.community_colors(comm)
+            st.metric(":material/diversity_3: Cộng đồng lớn nhất", f"{vn(len(groups[0]))} người")
+    with card("comm", "Các cộng đồng tìm được", "Thuật toán Louvain, tối ưu modularity.", icon="groups"):
+        plot(viz.network_figure(g, pos, comm), "plot_comm", network=True)
+    with card("comm_size", "Số người từng cộng đồng", "Xếp từ đông nhất; màu khớp với hình mạng ở trên.", icon="bar_chart"):
+        plot(viz.community_figure(comm), "plot_comm_size")
+    with card("comm_table", "Thành viên từng cộng đồng", "Người ảnh hưởng nhất = PageRank cao nhất trong nhóm.", icon="table_rows"):
         rows = []
-        for i, members in enumerate(groups):
+        for members in groups:
             lead = max(members, key=lambda u: pr[u])
-            shown = ", ".join(g.name_of[u] for u in sorted(members, key=lambda u: -g.degree(u))[:40])
-            rows.append({"Cộng đồng": i + 1, "Số người": len(members), "Người ảnh hưởng nhất": g.name_of[lead],
-                         "Thành viên (nhiều bạn trước)": shown + (" …" if len(members) > 40 else "")})
-        df = pd.DataFrame(rows)
-
-        def paint(col):
-            out = []
-            for num in col:
-                bg = colors[comm[groups[num - 1][0]]]
-                out.append(f"background-color: {bg}; color: #ffffff; font-weight: 600; text-align: center")
-            return out
-        st.table(df.style.apply(paint, subset=["Cộng đồng"]).hide(axis="index"))
+            shown = ", ".join(escape(g.name_of[u]) for u in sorted(members, key=lambda u: -g.degree(u))[:40])
+            rows.append([tag(lead, comm), vn(len(members)), f"<b>{escape(g.name_of[lead])}</b>",
+                         shown + (" …" if len(members) > 40 else "")])
+        table([("Cộng đồng", ""), ("Số người", "num"), ("Ảnh hưởng nhất", ""), ("Thành viên (nhiều bạn trước)", "wide")], rows)
 
 # ------------------------------------------------------------------ 4. xếp hạng
-with tab_rank:
+@st.fragment
+def show_rank():
     with card("rank_controls"):
         c1, c2 = st.columns(2)
         measure_name = c1.selectbox("Độ đo", list(MEASURES), index=3, key="measure")
-        k = c2.slider("Số người hiển thị (top k)", 5, 20, 10, key="topk")
+        k = c2.slider("Số người hiển thị (top k)", 5, 20, 10, key="topk") if n > 5 else n
     scores = measure(key, measure_name, g)
     order = ranking(scores)[:k]
-    left, right = st.columns([3, 2])
+    left, right = st.columns([4, 3])
     with left:
-        with card("rank_chart", f"Top {k} theo {SHORT[measure_name][0]}", "Màu thanh là cộng đồng của người đó."):
+        with card("rank_chart", f"Top {k} theo {SHORT[measure_name][0]}", "Màu thanh là cộng đồng của người đó.", icon="leaderboard"):
             plot(viz.ranking_figure(g, scores, order, comm, SHORT[measure_name][0]), "plot_rank")
     with right:
-        with card("rank_table", "Bảng xếp hạng"):
-            df = pd.DataFrame([{"Hạng": i + 1, "Người": g.name_of[u], "Số bạn": g.degree(u),
-                                "Điểm": f"{scores[u]:.4f}".replace(".", ","), "Cộng đồng": number[comm[u]]} for i, u in enumerate(order)])
-            st.dataframe(df, hide_index=True, use_container_width=True, height=38 + 35 * len(df))
+        with card("rank_table", "Bảng xếp hạng", icon="format_list_numbered"):
+            table([("Hạng", ""), ("Người", ""), ("Số bạn", "num"), ("Điểm", "num"), ("Nhóm", "")],
+                  [[rank_badge(i + 1), f"<b>{escape(g.name_of[u])}</b>", vn(g.degree(u)), vn(scores[u], 4), tag(u, comm)]
+                   for i, u in enumerate(order)])
 
     if n > SLOW and not st.toggle("Tính đủ 4 độ đo để so sánh (mạng lớn, có thể mất vài phút)", key="compare_big"):
-        st.stop()
+        return
     all_scores = {name: measure(key, name, g) for name in MEASURES}
     with card("compare", "Các độ đo có đồng ý với nhau không?",
-              "Spearman so cả bảng xếp hạng (1 = giống hệt); tỉ lệ trùng chỉ nhìn nhóm đứng đầu."):
+              "Spearman so cả bảng xếp hạng (1 = giống hệt); tỉ lệ trùng chỉ nhìn nhóm đứng đầu.", icon="compare_arrows"):
         rho = {a: {b: spearman(all_scores[a], all_scores[b]) for b in MEASURES} for a in MEASURES}
         ovl = {a: {b: overlap(all_scores[a], all_scores[b], k) for b in MEASURES} for a in MEASURES}
-        c1, c2 = st.columns(2, gap="large")
+        c1, c2 = st.columns(2, gap="medium")
         for col, values, title, fmt, symbol in [(c1, rho, "Tương quan hạng Spearman ρ", "{:.3f}", "ρ"),
                                                 (c2, ovl, f"Tỉ lệ người chung trong top {k}", "{:.0%}", "trùng")]:
             text, html = matrix_html(values, fmt, symbol)
@@ -374,15 +512,72 @@ with tab_rank:
                     '<span><span class="key" style="box-shadow:inset 0 0 0 2.5px #e4683f"></span>cặp khác nhau nhiều nhất</span></div>',
                     unsafe_allow_html=True)
 
-    with card("leader", "Người nhiều bạn nhất có phải người ảnh hưởng nhất?"):
+    with card("leader", "Người nhiều bạn nhất có phải người ảnh hưởng nhất?", icon="workspace_premium"):
         lead = ranking(all_scores["Degree (số bạn)"])[0]
         ranks = {name: rank_of(all_scores[name], lead) for name in MEASURES}
         tops = {name: ranking(all_scores[name])[0] for name in MEASURES}
         worst = max(ranks.values())
         verdict = ("đứng đầu mọi độ đo" if worst == 1 else
                    f"luôn nằm trong top {worst}" if worst <= 3 else f"có độ đo xếp người này tới hạng {worst}")
-        note(f"Người <b>{g.name_of[lead]}</b> có nhiều bạn nhất ({g.degree(lead)} bạn) và {verdict}.")
-        df = pd.DataFrame([{"Độ đo": SHORT[name][0], f"Hạng của {g.name_of[lead]}": ranks[name],
-                            "Người đứng đầu": g.name_of[tops[name]], "Số bạn của người đứng đầu": g.degree(tops[name])}
-                           for name in MEASURES])
-        st.dataframe(df, hide_index=True, use_container_width=True)
+        note(f"Người <b>{escape(g.name_of[lead])}</b> có nhiều bạn nhất ({g.degree(lead)} bạn) và {verdict}.")
+        table([("Độ đo", ""), (f"Hạng của người {escape(g.name_of[lead])}", ""), ("Người đứng đầu", ""), ("Số bạn của người đứng đầu", "num")],
+              [[f"<b>{SHORT[name][0]}</b>", rank_badge(ranks[name]), escape(g.name_of[tops[name]]), vn(g.degree(tops[name]))]
+               for name in MEASURES])
+
+# ------------------------------------------------------------------ 5. mô phỏng
+@st.fragment
+def show_sim():
+    # mang lon: bo Closeness va Betweenness de khong phai cho vai phut
+    usable = [m for m in MEASURES if n <= SLOW or m.startswith(("Degree", "PageRank"))]
+    with card("spread_controls"):
+        c1, c2, c3 = st.columns(3, gap="medium")
+        seed_by = c1.selectbox("Chọn người khởi đầu theo", usable, index=len(usable) - 1, key="seed_by")
+        seeds_k = c2.select_slider("Số người khởi đầu", range(1, min(20, n) + 1), min(3, n), key="seeds_k") if n > 1 else 1
+        p = c3.select_slider("Xác suất kể tin (p)", [i / 100 for i in range(1, 31)], 0.10 if n <= 100 else 0.02,
+                             format_func=lambda x: vn(x, 2), key=f"p_{'nho' if n <= 100 else 'lon'}")
+    with card("spread", "Tin lan đi tới đâu?",
+              "Một lần mô phỏng Independent Cascade: người vừa biết tin kể cho từng bạn đúng một lần, thành công với xác suất p.", icon="campaign"):
+        # moi lan bam la mot hat giong moi; giu nguyen khi chi doi lua chon khac
+        turn = st.session_state.get("turn", 0) + st.button("Mô phỏng lại", icon=":material/refresh:", key="again")
+        st.session_state["turn"] = turn
+        rounds = cascade(g, ranking(measure(key, seed_by, g))[:seeds_k], p, random.Random(42 + turn))
+        note(f"Lần này <b>{vn(sum(map(len, rounds)))}</b> trên {vn(n)} người biết tin sau <b>{len(rounds) - 1}</b> đợt kể.")
+        plot(viz.spread_figure(g, pos, rounds), "plot_spread", network=True)
+        if len(rounds) > 2:
+            st.markdown('<div class="mx-title">Số người biết tin sau mỗi đợt</div>', unsafe_allow_html=True)
+            plot(viz.growth_figure(rounds, n), "plot_growth")
+    with card("spread_compare", "Nên bắt đầu từ ai?",
+              "Số người biết tin trung bình qua nhiều lần mô phỏng, theo cách chọn người khởi đầu.", icon="rocket_launch"):
+        plot(viz.bar_figure(spread_means(key, usable, seeds_k, p, 200 if n <= SLOW else 50, g), "người biết tin"),
+             "plot_spread_compare")
+
+    with card("suggest", "Gợi ý kết bạn", "Những người chưa quen nhưng có bạn chung, điểm cao đứng trước.", icon="person_add"):
+        c1, c2 = st.columns(2)
+        who = c1.selectbox("Gợi ý cho", people, key="who")
+        by = c2.selectbox("Cách chấm điểm", list(LINK_SCORES), key="link_score")
+        u = g.id_of[who]
+        found = suggest(g, u, LINK_SCORES[by], 10)
+        rows = [[rank_badge(i + 1), f"<b>{escape(g.name_of[v])}</b>", meter(x, found[0][1], vn(x, 0 if by == "Số bạn chung" else 3)),
+                 common_neighbors(g, u, v), tag(v, comm)] for i, (v, x) in enumerate(found)]
+        if rows:
+            table([("Hạng", ""), ("Người", ""), ("Điểm", ""), ("Bạn chung", "num"), ("Cộng đồng", "")], rows)
+        else:
+            st.info(f"Không có ai vừa chưa quen người {who} vừa có bạn chung với người này.")
+
+    with card("robust", "Mạng bền tới đâu khi mất dần người?",
+              "Cỡ nhóm liên thông lớn nhất còn lại khi xoá người theo từng thứ tự; đường rơi nhanh là mạng dễ vỡ.", icon="shield"):
+        curves = removal_curves(key, usable, g)
+        index = {name: robustness_index(c) for name, c in curves.items()}
+        weak = min(index, key=lambda name: index[name])
+        note(f"Mạng vỡ nhanh nhất khi xoá theo <b>{weak}</b> (R = {vn(index[weak], 3)}); "
+             f"xoá ngẫu nhiên thì R = {vn(index[RANDOM], 3)}. R càng cao mạng càng bền.")
+        plot(viz.removal_figure(curves, n), "plot_robust")
+
+
+# ------------------------------------------------------------------ ghép các trang
+# moi trang la mot fragment: doi lua chon o trang nao thi chi trang do chay lai
+for tab, show in zip(st.tabs([":material/hub: Mạng lưới", ":material/route: Tìm đường nối", ":material/groups: Cộng đồng",
+                              ":material/leaderboard: Xếp hạng ảnh hưởng", ":material/science: Mô phỏng"]),
+                     [show_net, show_path, show_comm, show_rank, show_sim]):
+    with tab:
+        show()

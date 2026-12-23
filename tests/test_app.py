@@ -1,12 +1,14 @@
 """Kiểm tra giao diện Streamlit (chạy không cần trình duyệt) và phần vẽ hình."""
 
+import re
 from pathlib import Path
 
 import numpy as np
 import pytest
 
 from sna.io import load_graph
-from web import viz
+from sna.stats import summary
+from web import overview, viz
 
 ROOT = Path(__file__).resolve().parent.parent
 apptest = pytest.importorskip("streamlit.testing.v1")
@@ -25,14 +27,40 @@ def test_layout_and_groups():
     assert viz.community_number(comm) == {1: 1, 0: 2, 2: 3}
 
 
+def test_chart_data():
+    assert [viz._step(t) for t in (17, 60, 61, 1045)] == [1, 2, 5, 50]
+    g = load_graph(ROOT / "data" / "facebook_combined.txt")
+    assert sum(viz.degree_figure(g).data[0].y) == 4039         # gop khoang khong lam mat nguoi
+    curves = {"Degree": [2, 1, 0], "PageRank": [2, 1, 0], "Ngẫu nhiên": [2, 1, 0]}
+    colors = [t.line.color for t in viz.removal_figure(curves, 2).data]
+    assert colors[1] == viz.MEASURE_COLORS["PageRank"] and len(set(colors)) == 3
+    assert list(viz.growth_figure([[0], [1, 2], [3]], 4).data[0].y) == [1, 3, 4]
+
+
+def test_overview_help():
+    g = load_graph(ROOT / "data" / "karate.txt")
+    info, vn = summary(g), lambda x, d=0: f"{x:.{d}f}".replace(".", ",")
+    for name, end in [("Số người", "= 34"), ("Số quan hệ", "= 78"), ("Bạn TB", "4{,}6"), ("Bạn tối đa", "= 17"),
+                      ("Thành phần", "= 1"), ("Mật độ", "0{,}139")]:
+        meaning, _, _, here, _ = overview.explain(name, info, "33", vn)
+        assert here.endswith(end) and "data:image/svg+xml" in overview.intro_html(name, name, meaning)
+    assert "mọi người đều nối được tới nhau" in overview.reading(info, vn)
+
+
 def test_app_karate_default():
     at = new_app().run()
     assert not at.exception, [e.value for e in at.exception]
     overview = {m.label: m.value for m in at.sidebar.metric}
     assert overview["Số người"] == "34" and overview["Số quan hệ"] == "78"
-    assert len(at.tabs) == 4
-    kpi = {m.label: m.value for m in at.main.metric}
+    assert len(at.tabs) == 5
+    kpi = {m.label.split(": ")[-1]: m.value for m in at.main.metric}
     assert kpi["Modularity Q"] == "0,4156" and kpi["Xếp đúng nhóm thật"] == "32/34"
+
+
+def test_app_overview_button():
+    at = new_app().run()
+    at.button(key="why_Mật độ").click().run()
+    assert not at.exception and any("binom" in x.value for x in at.latex)
 
 
 def test_app_shortest_path():
@@ -61,3 +89,37 @@ def test_app_facebook_subgraph():
     assert not at.exception, [e.value for e in at.exception]
     overview = {m.label: m.value for m in at.sidebar.metric}
     assert overview["Số người"] == "250" and overview["Số quan hệ"] == "1.418"
+
+
+def test_app_simulation_tab():
+    at = new_app().run()
+    at.selectbox(key="seed_by").select("Degree (số bạn)")
+    at.select_slider(key="seeds_k").set_value(1)
+    at.selectbox(key="who").select("16")
+    at.selectbox(key="link_score").select("Số bạn chung")
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    notes = " ".join(m.value for m in at.markdown)
+    assert "người biết tin sau" in notes and "Mạng vỡ nhanh nhất" in notes
+    html = next(m.value for m in at.markdown if ">Bạn chung</th>" in m.value)
+    names = re.findall(r'<td class=""><b>(.*?)</b></td>', html)
+    common = [int(x) for x in re.findall(r'<td class="num">(\d+)</td>', html)]
+    assert len(names) == len(common) > 0 and common == sorted(common, reverse=True)
+    assert "5" not in names                                   # 5 da la ban cua 16
+
+
+def test_app_simulate_again():
+    at = new_app().run()
+    at.button(key="again").click().run()
+    assert not at.exception and at.session_state["turn"] == 1
+    at.selectbox(key="who").select("5").run()
+    assert at.session_state["turn"] == 1                      # doi lua chon khac thi khong mo phong lai
+
+
+@pytest.mark.parametrize("text", ["a b", "a b\nb c\na c", "a a", "a,b\nc,d\nd,e"])
+def test_app_tiny_upload(text):
+    at = new_app().run()
+    at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
+    at.file_uploader(key="upload").upload("mang.txt", text.encode(), "text/plain").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert len(at.tabs) == 5
