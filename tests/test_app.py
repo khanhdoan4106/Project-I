@@ -30,7 +30,7 @@ def test_app_karate_default():
     assert not at.exception, [e.value for e in at.exception]
     overview = {m.label: m.value for m in at.sidebar.metric}
     assert overview["Số người"] == "34" and overview["Số quan hệ"] == "78"
-    assert len(at.tabs) == 4
+    assert len(at.tabs) == 5
     kpi = {m.label: m.value for m in at.main.metric}
     assert kpi["Modularity Q"] == "0,4156" and kpi["Xếp đúng nhóm thật"] == "32/34"
 
@@ -61,3 +61,18 @@ def test_app_facebook_subgraph():
     assert not at.exception, [e.value for e in at.exception]
     overview = {m.label: m.value for m in at.sidebar.metric}
     assert overview["Số người"] == "250" and overview["Số quan hệ"] == "1.418"
+
+
+def test_app_simulation_tab():
+    at = new_app().run()
+    at.selectbox(key="seed_by").select("Degree (số bạn)")
+    at.slider(key="seeds_k").set_value(1)
+    at.selectbox(key="who").select("16")
+    at.selectbox(key="link_score").select("Số bạn chung")
+    at.run()
+    assert not at.exception, [e.value for e in at.exception]
+    notes = " ".join(m.value for m in at.markdown)
+    assert "người biết tin sau" in notes and "Mạng vỡ nhanh nhất" in notes
+    table = next(d.value for d in at.dataframe if "Bạn chung" in d.value.columns)
+    assert table["Bạn chung"].tolist() == sorted(table["Bạn chung"], reverse=True)
+    assert "5" not in table["Người"].tolist()                 # 5 da la ban cua 16

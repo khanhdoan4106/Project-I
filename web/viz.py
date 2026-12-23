@@ -203,3 +203,64 @@ def ranking_figure(g, scores, order, comm, label, height=None):
     fig.update_yaxes(type="category", gridcolor=SURFACE, automargin=True, ticksuffix="  ")
     fig.update_xaxes(range=[0, max(scores[u] for u in order) * 1.2], automargin=True)
     return _base(fig, height or 28 * len(order) + 50)
+
+
+def spread_figure(g, pos, rounds, height=480):
+    """Mạng tô màu theo đợt biết tin: đậm là biết sớm, xám là chưa biết."""
+    n = g.num_vertices()
+    big = n > 500
+    Scatter = go.Scattergl if big else go.Scatter
+    xs, ys = _edges(pos, [(u, v) for u in range(n) for v in g.adj[u] if u < v])
+    fig = go.Figure(Scatter(x=xs, y=ys, mode="lines", line=dict(color=EDGE, width=0.4 if big else 1),
+                            opacity=0.5 if big else 0.85, hoverinfo="skip", showlegend=False))
+    informed = {u for r in rounds for u in r}
+    late = [u for r in rounds[4:] for u in r]
+    buckets = [("Chưa biết tin", "#d5d9e4", [u for u in range(n) if u not in informed]),
+               ("Người khởi đầu", CATEGORICAL[1], rounds[0])]
+    buckets += [(f"Đợt {i}", c, r) for i, (c, r) in enumerate(zip(["#26357f", "#4357c6", "#8391e0"], rounds[1:4]), 1)]
+    buckets.append(("Đợt 4 trở đi", "#b4bdf0", late))
+    text = n <= 50
+    for name, color, members in buckets:
+        if not members:
+            continue
+        fig.add_trace(Scatter(
+            x=pos[members, 0], y=pos[members, 1], mode="markers+text" if text else "markers",
+            text=[g.name_of[u] for u in members], textposition="middle center",
+            textfont=dict(color=INK if color in ("#d5d9e4", "#b4bdf0", "#8391e0") else "#ffffff", size=12, family=FONT),
+            marker=dict(size=5 if big else 24 if text else 11, color=color, line=dict(color=SURFACE, width=0.5 if big else 1.2)),
+            hovertemplate="<b>%{text}</b><br>" + name + "<extra></extra>", name=f"{name} ({len(members)} người)",
+        ))
+    fig.update_layout(
+        height=height, margin=dict(l=0, r=0, t=4, b=0), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+        font=dict(family=FONT, color=INK_2), xaxis=dict(visible=False),
+        yaxis=dict(visible=False, scaleanchor="x", scaleratio=1), dragmode="pan", hovermode="closest",
+        legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=12)),
+    )
+    return fig
+
+
+def bar_figure(values, label):
+    """Thanh ngang cho vài giá trị có tên, cao nhất nằm trên cùng."""
+    names = sorted(values, key=lambda k: values[k])
+    fig = go.Figure(go.Bar(
+        x=[values[k] for k in names], y=names, orientation="h", marker_color=CATEGORICAL[0],
+        text=[f"{values[k]:.1f}".replace(".", ",") for k in names], textposition="outside", cliponaxis=False,
+        hovertemplate="<b>%{y}</b>: %{x:.1f}<extra></extra>",
+    ))
+    fig.update_yaxes(gridcolor=SURFACE, ticksuffix="  ")
+    fig.update_xaxes(title_text=label, range=[0, max(values.values()) * 1.15])
+    return _base(fig, 34 * len(names) + 70)
+
+
+def removal_figure(curves, n, height=340):
+    """Tỉ lệ người còn trong nhóm lớn nhất theo tỉ lệ người đã xoá."""
+    fig = go.Figure()
+    for (name, curve), color in zip(curves.items(), CATEGORICAL):
+        fig.add_trace(go.Scatter(x=[100 * i / n for i in range(n + 1)], y=[100 * c / n for c in curve], mode="lines",
+                                 name=name, line=dict(color=color, width=2.2),
+                                 hovertemplate="Xoá %{x:.1f}%: còn %{y:.1f}%<extra>" + name + "</extra>"))
+    fig.update_xaxes(title_text="Tỉ lệ người đã xoá (%)")
+    fig.update_yaxes(title_text="Nhóm lớn nhất (% số người)", rangemode="tozero")
+    _base(fig, height)
+    fig.update_layout(showlegend=True, legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
+    return fig

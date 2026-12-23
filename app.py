@@ -1,9 +1,11 @@
 """Giao diện web của dự án. Chạy:  streamlit run app.py
 
-Bốn trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo.
+Năm trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo,
+mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền).
 Mọi thuật toán lấy từ src/sna; phần vẽ hình nằm trong web/viz.py.
 """
 
+import random
 import sys
 from pathlib import Path
 
@@ -18,8 +20,11 @@ from sna.centrality import betweenness_centrality, closeness_centrality, degree_
 from sna.compare import overlap, rank_of, ranking, spearman  # noqa: E402
 from sna.graph import Graph  # noqa: E402
 from sna.io import load_graph, read_edges  # noqa: E402
+from sna.linkpred import adamic_adar, common_neighbors, jaccard, suggest  # noqa: E402
 from sna.louvain import louvain, modularity  # noqa: E402
 from sna.pagerank import pagerank  # noqa: E402
+from sna.robustness import largest_component_curve, robustness_index  # noqa: E402
+from sna.spread import average_spread, cascade, random_spread  # noqa: E402
 from sna.stats import summary  # noqa: E402
 from sna.traversal import bfs_distances, shortest_path  # noqa: E402
 from web import viz  # noqa: E402
@@ -35,6 +40,8 @@ MEASURES = {
     "PageRank (ảnh hưởng)": pagerank,
 }
 SHORT = {name: name.split(" (") for name in MEASURES}   # "Degree (số bạn)" -> ["Degree", "số bạn)"]
+LINK_SCORES = {"Adamic–Adar": adamic_adar, "Số bạn chung": common_neighbors, "Jaccard": jaccard}
+RANDOM = "Ngẫu nhiên"
 SLOW = 1500   # tu so nguoi nay, Closeness va Betweenness mat tu vai giay toi vai phut
 
 st.set_page_config(page_title="Phân tích mạng xã hội", layout="wide")
@@ -155,6 +162,23 @@ def positions(key, _g):
     return viz.layout(_g)
 
 
+@st.cache_data(show_spinner="Đang mô phỏng lan truyền…")
+def spread_means(key, names, k, p, runs, _g):
+    means = {SHORT[m][0]: average_spread(_g, ranking(measure(key, m, _g))[:k], p, runs) for m in names}
+    means[RANDOM] = random_spread(_g, k, p, runs)
+    return means
+
+
+@st.cache_data(show_spinner="Đang thử xoá dần từng người…")
+def removal_curves(key, names, _g, shuffles=20):
+    n = _g.num_vertices()
+    curves = {SHORT[m][0]: largest_component_curve(_g, ranking(measure(key, m, _g))) for m in names}
+    rnd = random.Random(42)
+    runs = [largest_component_curve(_g, rnd.sample(range(n), n)) for _ in range(shuffles)]
+    curves[RANDOM] = [sum(c) / shuffles for c in zip(*runs)]
+    return curves
+
+
 def accuracy(comm, truth):
     """Ghép mỗi cộng đồng với nhóm thật chiếm đa số trong nó, đếm số người đúng nhóm."""
     right = 0
@@ -210,7 +234,7 @@ def matrix_html(values, fmt, symbol):
 
 # ------------------------------------------------------------------ thanh bên
 st.title("Phân tích mạng xã hội và phát hiện cộng đồng")
-st.caption("Mỗi người là một nút, mỗi quan hệ bạn bè là một cạnh. Màu trên mọi hình là cộng đồng do Louvain tìm ra.")
+st.caption("Mỗi người là một nút, mỗi quan hệ bạn bè là một cạnh. Màu nút là cộng đồng do Louvain tìm ra (riêng hình lan truyền tô theo đợt biết tin).")
 
 with st.sidebar:
     st.header("Dữ liệu")
@@ -255,7 +279,9 @@ comm, q = communities(key, g)
 pos = positions(key, g)
 groups = viz.groups_of(comm)
 number = viz.community_number(comm)
-tab_net, tab_path, tab_comm, tab_rank = st.tabs(["Mạng lưới", "Tìm đường nối", "Cộng đồng", "Xếp hạng ảnh hưởng"])
+tab_net, tab_path, tab_comm, tab_rank, tab_sim = st.tabs(
+    ["Mạng lưới", "Tìm đường nối", "Cộng đồng", "Xếp hạng ảnh hưởng", "Mô phỏng"])
+people = sorted(g.name_of, key=lambda s: (0, int(s), "") if s.isdigit() else (1, 0, s))
 
 # ------------------------------------------------------------------ 1. mạng lưới
 with tab_net:
@@ -275,11 +301,10 @@ with tab_net:
 
 # ------------------------------------------------------------------ 2. tìm đường
 with tab_path:
-    names = sorted(g.name_of, key=lambda s: (0, int(s), "") if s.isdigit() else (1, 0, s))
     with card("path_controls"):
         c1, c2 = st.columns(2)
-        src = c1.selectbox("Người thứ nhất", names, index=0, key="src")
-        dst = c2.selectbox("Người thứ hai", names, index=len(names) - 1, key="dst")
+        src = c1.selectbox("Người thứ nhất", people, index=0, key="src")
+        dst = c2.selectbox("Người thứ hai", people, index=len(people) - 1, key="dst")
     s, t = g.id_of[src], g.id_of[dst]
     if s == t:
         st.warning("Hãy chọn hai người khác nhau.")
@@ -339,7 +364,48 @@ with tab_comm:
             return out
         st.table(df.style.apply(paint, subset=["Cộng đồng"]).hide(axis="index"))
 
-# ------------------------------------------------------------------ 4. xếp hạng
+# ------------------------------------------------------------------ 4. mô phỏng (đặt trước phần xếp hạng vì phần đó có st.stop)
+with tab_sim:
+    # mang lon: bo Closeness va Betweenness de khong phai cho vai phut
+    usable = [m for m in MEASURES if n <= SLOW or m.startswith(("Degree", "PageRank"))]
+    with card("spread_controls"):
+        c1, c2, c3 = st.columns(3)
+        seed_by = c1.selectbox("Chọn người khởi đầu theo", usable, index=len(usable) - 1, key="seed_by")
+        seeds_k = c2.slider("Số người khởi đầu", 1, min(20, n), min(3, n), key="seeds_k")
+        p = c3.slider("Xác suất kể tin (p)", 0.01, 0.30, 0.10 if n <= 100 else 0.02, 0.01,
+                      key=f"p_{'nho' if n <= 100 else 'lon'}")
+    with card("spread", "Tin lan đi tới đâu?",
+              "Một lần mô phỏng Independent Cascade: người vừa biết tin kể cho từng bạn đúng một lần, thành công với xác suất p."):
+        rounds = cascade(g, ranking(measure(key, seed_by, g))[:seeds_k], p, random.Random(42))
+        note(f"Lần này <b>{sum(map(len, rounds))}</b> trên {n} người biết tin sau <b>{len(rounds) - 1}</b> đợt kể.")
+        plot(viz.spread_figure(g, pos, rounds), "plot_spread")
+    with card("spread_compare", "Nên bắt đầu từ ai?",
+              "Số người biết tin trung bình qua nhiều lần mô phỏng, theo cách chọn người khởi đầu."):
+        plot(viz.bar_figure(spread_means(key, usable, seeds_k, p, 200 if n <= SLOW else 50, g), "Số người biết tin"),
+             "plot_spread_compare")
+
+    with card("suggest", "Gợi ý kết bạn", "Những người chưa quen nhưng có bạn chung, điểm cao đứng trước."):
+        c1, c2 = st.columns(2)
+        who = c1.selectbox("Gợi ý cho", people, key="who")
+        by = c2.selectbox("Cách chấm điểm", list(LINK_SCORES), key="link_score")
+        u = g.id_of[who]
+        rows = [{"Người": g.name_of[v], "Điểm": f"{x:.3f}".replace(".", ","), "Bạn chung": common_neighbors(g, u, v),
+                 "Cộng đồng": number[comm[v]]} for v, x in suggest(g, u, LINK_SCORES[by], 10)]
+        if rows:
+            st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True)
+        else:
+            st.info(f"Không có ai vừa chưa quen {who} vừa có bạn chung với {who}.")
+
+    with card("robust", "Mạng bền tới đâu khi mất dần người?",
+              "Cỡ nhóm liên thông lớn nhất còn lại khi xoá người theo từng thứ tự; đường rơi nhanh là mạng dễ vỡ."):
+        curves = removal_curves(key, usable, g)
+        index = {name: robustness_index(c) for name, c in curves.items()}
+        weak = min(index, key=lambda name: index[name])
+        note(f"Mạng vỡ nhanh nhất khi xoá theo <b>{weak}</b> (R = {index[weak]:.3f}); "
+             f"xoá ngẫu nhiên thì R = {index[RANDOM]:.3f}.".replace("0.", "0,"))
+        plot(viz.removal_figure(curves, n), "plot_robust")
+
+# ------------------------------------------------------------------ 5. xếp hạng
 with tab_rank:
     with card("rank_controls"):
         c1, c2 = st.columns(2)
