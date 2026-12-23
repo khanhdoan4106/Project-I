@@ -5,6 +5,7 @@ mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền).
 Mọi thuật toán lấy từ src/sna; phần vẽ hình nằm trong web/viz.py.
 """
 
+import base64
 import random
 import sys
 from html import escape
@@ -27,7 +28,7 @@ from sna.robustness import largest_component_curve, robustness_index  # noqa: E4
 from sna.spread import average_spread, cascade, random_spread  # noqa: E402
 from sna.stats import summary  # noqa: E402
 from sna.traversal import bfs_distances, shortest_path  # noqa: E402
-from web import viz  # noqa: E402
+from web import overview, viz  # noqa: E402
 
 DATA = ROOT / "data"
 KARATE = "Karate Club (34 người)"
@@ -44,9 +45,26 @@ LINK_SCORES = {"Adamic–Adar": adamic_adar, "Số bạn chung": common_neighbor
 RANDOM = "Ngẫu nhiên"
 SLOW = 1500   # tu so nguoi nay, Closeness va Betweenness mat tu vai giay toi vai phut
 
+
+# mau nen sang -> mau tuong ung tren thanh ben xanh dam
+NIGHT = {"#ffffff": "#39456b", "#eef0f7": "#1b2236", "#dce2ef": "#141a2b", "#cdd5e8": "#121727", "#dbe1ef": "#27314e"}
+
+
+def svg_uri(name, night=False):
+    svg = (ROOT / "web" / "static" / name).read_text(encoding="utf-8")
+    if night:
+        for light, dark in NIGHT.items():
+            svg = svg.replace(light, dark)
+    return "data:image/svg+xml;base64," + base64.b64encode(svg.encode()).decode()
+
+
+# chu HUST chim duoi nen; thanh ben co them duong vi mach o phia tren va phia duoi
+BACKGROUND = {"HUST_SANG": svg_uri("hust.svg"), "HUST_TOI": svg_uri("hust.svg", night=True),
+              "MACH_TOI": svg_uri("mach.svg", night=True)}
+
+
 st.set_page_config(page_title="Phân tích mạng xã hội", page_icon=":material/hub:", layout="wide")
-st.markdown(
-    """<style>
+CSS = """<style>
     .block-container { padding-top: 2.2rem; padding-bottom: 3rem; max-width: 1280px; }
     [class*="st-key-card"] { background: #ffffff; border: 1px solid #dfe3ee; border-radius: 14px;
         padding: 18px 20px 14px; box-shadow: 0 1px 2px rgba(27,34,54,.05), 0 8px 24px rgba(27,34,54,.08); }
@@ -56,7 +74,6 @@ st.markdown(
     [class*="st-key-stat"] [data-testid="stMetricLabel"] p { font-size: .8rem; color: #a9b2cc; }
     [class*="st-key-stat"] [data-testid="stMetricValue"] { color: #ffffff; font-size: 1.4rem; font-weight: 600; }
     [class*="st-key-card_kpi"] [data-testid="stMetricValue"] { font-size: 1.9rem; font-weight: 600; }
-    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] { color: #a9b2cc; }
     [data-testid="stSidebar"] { box-shadow: 4px 0 24px rgba(27,34,54,.18); }
     [data-testid="stSidebar"] h2 { font-size: 1rem; margin-top: .4rem; }
     .stTabs [role="tablist"] { gap: 4px; background: #e1e5f0; padding: 4px; border-radius: 12px; width: fit-content;
@@ -114,9 +131,34 @@ st.markdown(
     .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: .82rem; color: #5d6680; margin-top: 8px; }
     .ramp { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #dde1f6, #4357c6); display: inline-block; vertical-align: middle; margin: 0 6px; }
     .key { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: -2px; margin-right: 5px; background: #fff; }
-    </style>""",
-    unsafe_allow_html=True,
-)
+    [class*="st-key-stat"] { position: relative; }
+    [class*="st-key-stat"] [class*="st-key-why"] { position: absolute; top: 2px; right: 2px; width: auto !important; }
+    [class*="st-key-why"] button { min-height: 0 !important; width: 28px; height: 28px; padding: 0 !important; color: #a9b2cc; }
+    [class*="st-key-why"] button:hover { color: #ffb899; }
+    .ex { color: #1b2236; font-size: .93rem; line-height: 1.55; }
+    .ex p { margin: 0 0 10px; }
+    .ex-title { font-weight: 600; font-size: 1.1rem; margin-bottom: 4px; }
+    .ex figure { margin: 0; padding: 14px 12px 10px; background: #1b2236; border-radius: 10px; text-align: center; }
+    .ex img { width: 100%; max-width: 280px; height: auto; }
+    .ex figcaption { font-size: .8rem; color: #c3cae0; margin-top: 4px; }
+    [class*="st-key-formula"] { background: #ffffff; border: 1px solid #dfe3ee; border-radius: 10px; padding: 10px 14px; }
+    [class*="st-key-formula"] .katex-display { margin: 6px 0 8px; overflow-x: auto; overflow-y: hidden; padding: 2px 0; }
+    [class*="st-key-formula"] [data-testid="stMarkdownContainer"] { margin-bottom: 0; }
+    .ex-label { font-size: .8rem; font-weight: 600; color: #5d6680; }
+    .ex-sub { font-size: .85rem; color: #4c5571; text-align: center; }
+    .reading { font-size: .84rem; line-height: 1.55; color: #c3cae0; margin-top: 4px; }
+    .reading b { color: #ffffff; }
+    [data-testid="stSidebar"] code { background: #323c5a; color: #e9ecf5; }
+    [data-testid="stMain"] [data-testid="stCaptionContainer"] { color: #4c5571; opacity: 1; }
+    /* chu HUST chim o khoang trong ben phai tieu de */
+    [data-testid="stMain"] { background: url("HUST_SANG") no-repeat right 24px top 24px / min(470px, calc(100vw - 1070px)); }
+    [data-testid="stSidebar"] { background: url("HUST_TOI") no-repeat center bottom 12px / 210px,
+        linear-gradient(transparent 30px, #1b2236 95px, #1b2236 calc(100% - 170px), transparent calc(100% - 90px)), url("MACH_TOI") #1b2236; }
+    @media (max-width: 1240px) { [data-testid="stMain"] { background: none; } }
+    </style>"""
+for name, uri in BACKGROUND.items():
+    CSS = CSS.replace(name, uri)
+st.markdown(CSS, unsafe_allow_html=True)
 
 
 def card(key, title=None, note=None, icon=None):
@@ -316,15 +358,38 @@ if g.num_vertices() == 0:
 
 n = g.num_vertices()
 info = summary(g)
+
+
+@st.dialog("Con số này nghĩa là gì?", icon=":material/help:")
+def show_help(label, title):
+    star = g.name_of[max(range(n), key=g.degree)]
+    meaning, formula, symbols, here, result = overview.explain(label, info, star, vn)
+    st.html(overview.intro_html(label, title, meaning))
+    for name, tex, text in [("Cách tính", formula, symbols), ("Mạng đang xem", here, result)]:
+        with st.container(key=f"formula_{name}", gap=None):
+            st.html(f'<div class="ex-label">{name}</div>')
+            st.latex(tex)
+            st.html(f'<div class="ex-sub">{text}</div>')
+
+
+@st.fragment   # bam (?) chi chay lai phan nay, khong tinh lai ca trang
+def show_overview():
+    # (nhãn trên thẻ, tên đầy đủ, giá trị)
+    stats = [("Số người", "Số người", vn(info["n"])), ("Số quan hệ", "Số quan hệ", vn(info["m"])),
+             ("Bạn TB", "Số bạn trung bình", vn(info["avg_degree"], 1)), ("Bạn tối đa", "Số bạn nhiều nhất", vn(info["max_degree"])),
+             ("Thành phần", "Thành phần liên thông", vn(info["components"])), ("Mật độ", "Mật độ của mạng", vn(info["density"], 3))]
+    for row in range(0, len(stats), 2):
+        for col, (label, title, value) in zip(st.columns(2, gap="small"), stats[row:row + 2]):
+            with col.container(key=f"stat_{label}"):
+                st.metric(label, value)
+                if st.button(":material/help:", type="tertiary", help=f"Giải thích: {title}", key=f"why_{label}"):
+                    show_help(label, title)
+    st.markdown(f'<div class="reading">{overview.reading(info, vn)}</div>', unsafe_allow_html=True)
+
+
 with st.sidebar:
     st.header(":material/monitoring: Tổng quan mạng", anchor=False)
-    stats = [("Số người", vn(info["n"])), ("Số quan hệ", vn(info["m"])),
-             ("Bạn TB", vn(info["avg_degree"], 1)), ("Bạn tối đa", vn(info["max_degree"])),
-             ("Thành phần", info["components"]), ("Mật độ", vn(info["density"], 3))]
-    for row in range(0, len(stats), 2):
-        for col, (label, value) in zip(st.columns(2), stats[row:row + 2]):
-            col.container(key=f"stat_{label}").metric(label, value)
-    st.caption("Bạn TB: số bạn trung bình. Thành phần: số nhóm rời nhau, không ai trong nhóm này quen ai ở nhóm kia.")
+    show_overview()
 
 if n > SLOW:
     st.warning(f"Mạng có {vn(n)} người: Closeness và Betweenness có thể mất vài phút ở lần tính đầu.")

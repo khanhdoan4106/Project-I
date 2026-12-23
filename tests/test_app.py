@@ -7,7 +7,8 @@ import numpy as np
 import pytest
 
 from sna.io import load_graph
-from web import viz
+from sna.stats import summary
+from web import overview, viz
 
 ROOT = Path(__file__).resolve().parent.parent
 apptest = pytest.importorskip("streamlit.testing.v1")
@@ -36,6 +37,16 @@ def test_chart_data():
     assert list(viz.growth_figure([[0], [1, 2], [3]], 4).data[0].y) == [1, 3, 4]
 
 
+def test_overview_help():
+    g = load_graph(ROOT / "data" / "karate.txt")
+    info, vn = summary(g), lambda x, d=0: f"{x:.{d}f}".replace(".", ",")
+    for name, end in [("Số người", "= 34"), ("Số quan hệ", "= 78"), ("Bạn TB", "4{,}6"), ("Bạn tối đa", "= 17"),
+                      ("Thành phần", "= 1"), ("Mật độ", "0{,}139")]:
+        meaning, _, _, here, _ = overview.explain(name, info, "33", vn)
+        assert here.endswith(end) and "data:image/svg+xml" in overview.intro_html(name, name, meaning)
+    assert "mọi người đều nối được tới nhau" in overview.reading(info, vn)
+
+
 def test_app_karate_default():
     at = new_app().run()
     assert not at.exception, [e.value for e in at.exception]
@@ -44,6 +55,12 @@ def test_app_karate_default():
     assert len(at.tabs) == 5
     kpi = {m.label.split(": ")[-1]: m.value for m in at.main.metric}
     assert kpi["Modularity Q"] == "0,4156" and kpi["Xếp đúng nhóm thật"] == "32/34"
+
+
+def test_app_overview_button():
+    at = new_app().run()
+    at.button(key="why_Mật độ").click().run()
+    assert not at.exception and any("binom" in x.value for x in at.latex)
 
 
 def test_app_shortest_path():
