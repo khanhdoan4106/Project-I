@@ -235,8 +235,10 @@ def load_data(name, k=0, content=None):
         return subgraph_first(read_edges(DATA / "facebook_combined.txt"), k), None
     g = Graph()
     assert content is not None  # tệp tải lên luôn có nội dung ở nhánh này
-    for line in content.decode("utf-8-sig", errors="replace").splitlines():
-        parts = line.replace(",", " ").replace("\t", " ").split()
+    # PowerShell và Excel trên Windows hay lưu tệp chữ dạng UTF-16
+    encoding = "utf-16" if content[:2] in (b"\xff\xfe", b"\xfe\xff") else "utf-8-sig"
+    for line in content.decode(encoding, errors="replace").splitlines():
+        parts = line.replace(",", " ").replace(";", " ").split()
         if len(parts) >= 2 and not line.startswith("#"):
             g.add_edge(parts[0], parts[1])
     return g, None
@@ -341,7 +343,7 @@ with st.sidebar:
         g, truth = load_data(FACEBOOK, k)
         key = f"fb{k}"
     elif choice == UPLOAD:
-        up = st.file_uploader("Tệp danh sách cạnh (mỗi dòng: `a b` hoặc `a,b`)", type=["txt", "csv", "edges"], key="upload")
+        up = st.file_uploader("Tệp danh sách cạnh (mỗi dòng: `a b`, `a,b` hoặc `a;b`)", type=["txt", "csv", "edges"], key="upload")
         if up is None:
             st.info("Chọn một tệp có mỗi dòng là một quan hệ giữa hai người.")
             st.stop()

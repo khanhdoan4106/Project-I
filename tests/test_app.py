@@ -123,3 +123,12 @@ def test_app_tiny_upload(text):
     at.file_uploader(key="upload").upload("mang.txt", text.encode(), "text/plain").run()
     assert not at.exception, [e.value for e in at.exception]
     assert len(at.tabs) == 5
+
+
+@pytest.mark.parametrize("content", ["An;Bình\nBình;Chi\n".encode(), "An Bình\nBình Chi\n".encode("utf-16")])
+def test_app_upload_from_windows(content):
+    at = new_app().run()
+    at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
+    at.file_uploader(key="upload").upload("mang.csv", content, "text/csv").run()
+    assert not at.exception, [e.value for e in at.exception]
+    assert at.selectbox(key="src").options == ["An", "Bình", "Chi"]
