@@ -38,6 +38,11 @@ def test_spearman_matches_scipy():
     assert abs(spearman([1, 2, 3], [3, 2, 1]) + 1) < 1e-12
 
 
+def test_spearman_constant():
+    assert spearman([1, 1, 1], [2, 2, 2]) == 1.0      # deu dong hang: hai bang giong het
+    assert spearman([1, 1, 1], [1, 2, 3]) == 0.0
+
+
 def test_karate_degree_vs_pagerank():
     g = load_graph(KARATE)
     deg, pr = degree_centrality(g), pagerank(g)
