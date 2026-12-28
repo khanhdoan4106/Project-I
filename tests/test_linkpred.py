@@ -13,7 +13,9 @@ from sna.linkpred import (
     sample_non_edges,
     strangers,
     suggest,
+    suggest_walk,
     top_pairs,
+    walk_scores,
 )
 
 H = nx.karate_club_graph()
@@ -71,3 +73,19 @@ def test_auc_matches_brute_force():
     brute = sum((a > b) + 0.5 * (a == b) for a in pos for b in neg) / (len(pos) * len(neg))
     assert auc(pos, neg) == pytest.approx(brute)
     assert auc([1, 1], [1, 1]) == 0.5 and auc([2], [1]) == 1.0
+
+
+def test_walk_matches_matrix_powers():
+    p = 0.85 * nx.to_numpy_array(H, weight=None)
+    p /= p.sum(axis=1, keepdims=True) / 0.85
+    visits = p + p @ p + p @ p @ p
+    for u in H:
+        score = walk_scores(G, u)
+        assert [score.get(v, 0.0) for v in H] == pytest.approx(list(visits[u]))
+
+
+def test_walk_reaches_people_without_common_friends():
+    g = from_networkx(nx.path_graph(5))
+    assert [v for v, _ in suggest(g, 0, common_neighbors)] == [2]
+    assert [v for v, _ in suggest_walk(g, 0)] == [2, 3]
+    assert suggest_walk(from_networkx(nx.empty_graph(2)), 0) == []

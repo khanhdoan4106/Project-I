@@ -35,6 +35,30 @@ def suggest(g, u, score, k=10):
     return sorted(scored, key=lambda x: (-x[1], x[0]))[:k]
 
 
+def walk_scores(g, u, steps=3, alpha=0.85):
+    """Đi ngẫu nhiên từ u, mỗi bước đi tiếp với xác suất alpha: số lần trung bình ghé từng người.
+
+    Khác các cách trên, đi 3 bước thì tính cả những đường nối dài hơn bạn chung.
+    """
+    here = {u: 1.0}
+    score = {}
+    for _ in range(steps):
+        there = {}
+        for x, p in here.items():
+            for v in g.adj[x]:
+                there[v] = there.get(v, 0.0) + alpha * p / len(g.adj[x])
+        for v, p in there.items():
+            score[v] = score.get(v, 0.0) + p
+        here = there
+    return score
+
+
+def suggest_walk(g, u, k=10, steps=3):
+    """Giống suggest nhưng chấm điểm bằng đi ngẫu nhiên."""
+    scored = [(v, x) for v, x in walk_scores(g, u, steps).items() if v != u and v not in g.adj[u]]
+    return sorted(scored, key=lambda x: (-x[1], x[0]))[:k]
+
+
 def top_pairs(g, score, k):
     """k cặp chưa quen có điểm cao nhất trong cả mạng: danh sách (u, v, điểm) với u < v."""
     pairs = ((u, v, score(g, u, v)) for u in range(g.num_vertices()) for v in strangers(g, u) if u < v)
