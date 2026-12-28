@@ -69,7 +69,7 @@ def test_app_shortest_path():
     at.selectbox(key="dst").select("16")
     at.run()
     assert not at.exception, [e.value for e in at.exception]
-    assert any("5 bước" in s.value for s in at.success)
+    assert any("<b>5</b> bước" in m.value for m in at.markdown)
 
 
 def test_app_same_person_warns():
@@ -82,7 +82,7 @@ def test_app_same_person_warns():
 
 def test_app_facebook_subgraph():
     at = new_app().run()
-    at.selectbox(key="dataset").select("Facebook SNAP (4.039 người)")
+    at.selectbox(key="dataset").select("Facebook (4.039 người)")
     at.run()
     at.select_slider(key="fb_k").set_value(250)
     at.run()
@@ -132,3 +132,22 @@ def test_app_upload_from_windows(content):
     at.file_uploader(key="upload").upload("mang.csv", content, "text/csv").run()
     assert not at.exception, [e.value for e in at.exception]
     assert at.selectbox(key="src").options == ["An", "Bình", "Chi"]
+
+
+def test_path_drawn_on_top():
+    g = load_graph(ROOT / "data" / "karate.txt")
+    fig = viz.network_figure(g, viz.layout(g), [int(x == "33") for x in g.name_of], path=[g.id_of[x] for x in ("0", "8", "33")], phone=True)
+    nodes = [t for t in fig.data if t.name]
+    assert sum(len(t.x) for t in nodes) == 34 and set(nodes[-2].text) | set(nodes[-1].text) == {"0", "8", "33"}
+    assert sorted(t.name for t in nodes if t.showlegend) == ["Cộng đồng 1 (33 người)", "Cộng đồng 2 (1 người)"]
+
+
+def test_app_tied_pairs():
+    at = new_app().run()
+    assert any("<b>2 cặp</b> cùng khác nhau nhiều nhất (trùng = 80%)" in m.value for m in at.markdown)
+
+
+def test_app_upload_guide():
+    at = new_app().run()
+    at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
+    assert not at.exception and any("Chọn một tệp ở thanh bên trái" in m.value for m in at.markdown)

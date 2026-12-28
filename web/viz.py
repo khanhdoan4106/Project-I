@@ -87,7 +87,7 @@ def _edges(pos, pairs):
 
 
 def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=None,
-                   labels="auto", height=540):
+                   labels="auto", phone=False):
     """Đồ thị mạng tương tác: rê chuột xem thông tin, cuộn để phóng to, bấm chú giải để ẩn/hiện cộng đồng."""
     n = g.num_vertices()
     big = n > 500
@@ -114,10 +114,10 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
     draw_edges(across, EDGE, 0.5 if big else 0.9)
     if scores:
         hi = max(scores) or 1.0
-        lo_size, hi_size = (4, 22) if big else (12, 40)
+        lo_size, hi_size = (4, 22) if big else (8, 26) if phone else (12, 40)
         size = [lo_size + (hi_size - lo_size) * scores[u] / hi for u in range(n)]
     else:
-        size = [4 if big else 9 if n > 300 else 14 if n > 60 else 24] * n
+        size = [(4 if big else 9 if n > 300 else 14 if n > 60 else 24) * (0.65 if phone else 1)] * n
 
     if comm is not None:
         colors, number = community_colors(comm), community_number(comm)
@@ -150,7 +150,12 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
         fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=INK, width=4),
                                  hoverinfo="skip", showlegend=False))
 
-    for name, color, members in buckets:
+    # nguoi tren duong noi ve sau cung de khong bi nut khac che
+    layers = [(name, color, [u for u in members if u not in on_path], True) for name, color, members in buckets]
+    layers += [(name, color, [u for u in members if u in on_path], on_path >= set(members)) for name, color, members in buckets]
+    for name, color, members, legend in layers:
+        if not members:
+            continue
         hover = []
         for u in members:
             lines = [f"<b>{g.name_of[u]}</b>"]
@@ -168,16 +173,16 @@ def network_figure(g, pos, comm=None, scores=None, score_label="Điểm", path=N
             mode="markers+text" if labeled & set(members) else "markers",
             text=[g.name_of[u] if u in labeled else "" for u in members],
             textposition="top center" if small_text else "middle center",
-            textfont=dict(color=INK if small_text else "#ffffff", size=11 if small_text else 12, family=FONT),
-            marker=dict(size=[size[u] for u in members], color=color, opacity=1,
+            textfont=dict(color=INK if small_text else "#ffffff", size=9 if phone and not small_text else 11 if small_text else 12, family=FONT),
+            marker=dict(size=[max(size[u], 12) if u in on_path else size[u] for u in members], color=color, opacity=1,
                         line=dict(color=[INK if u in on_path else SURFACE for u in members],
                                   width=[3 if u in on_path else (0.5 if big else 2) for u in members])),
-            hovertext=hover, hoverinfo="text", name=name, legendgroup=name,
+            hovertext=hover, hoverinfo="text", name=name, legendgroup=name, showlegend=legend,
             hoverlabel=dict(bgcolor=SURFACE, bordercolor=color, font=dict(family=FONT, color=INK, size=13)),
         ))
 
     fig.update_layout(
-        height=height, margin=dict(l=0, r=0, t=4, b=0),
+        height=400 if phone else 540, margin=dict(l=0, r=0, t=4, b=0),
         paper_bgcolor=SURFACE, plot_bgcolor=SURFACE, font=dict(family=FONT, color=INK_2),
         xaxis=dict(visible=False), yaxis=dict(visible=False, scaleanchor="x", scaleratio=1),
         dragmode="pan", hovermode="closest", showlegend=comm is not None,
@@ -198,9 +203,9 @@ def _base(fig, height):
     return fig
 
 
-def _rows(fig, count, longest):
+def _rows(fig, count, longest, row=34):
     """Thanh ngang: bỏ lưới và trục số vì mỗi thanh đã ghi giá trị ở đầu."""
-    _base(fig, 34 * count + 24)
+    _base(fig, row * count + 24)
     fig.update_xaxes(visible=False, range=[0, longest * 1.15 or 1])
     fig.update_yaxes(type="category", showgrid=False, ticksuffix="  ", tickfont=dict(color=INK, size=13))
     fig.update_traces(width=0.6, textposition="outside", cliponaxis=False, textfont=dict(color=INK, size=12))
@@ -281,10 +286,10 @@ def ranking_figure(g, scores, order, comm, label):
         hovertemplate="<b>Người %{y}</b><br>" + label + ": %{x:.4f}<br>Số bạn: %{customdata[1]}"
                       "<br>Cộng đồng %{customdata[0]}<extra></extra>",
     ))
-    return _rows(fig, len(order), max(scores[u] for u in order))
+    return _rows(fig, len(order), max(scores[u] for u in order), row=40)   # cao bang bang xep hang ben canh
 
 
-def spread_figure(g, pos, rounds, height=480):
+def spread_figure(g, pos, rounds, phone=False):
     """Mạng tô màu theo đợt biết tin: đậm là biết sớm, xám là chưa biết."""
     n = g.num_vertices()
     big = n > 500
@@ -305,12 +310,12 @@ def spread_figure(g, pos, rounds, height=480):
         fig.add_trace(Scatter(
             x=pos[members, 0], y=pos[members, 1], mode="markers+text" if text else "markers",
             text=[g.name_of[u] for u in members], textposition="middle center",
-            textfont=dict(color=INK if color in ("#d5d9e4", LATE) else "#ffffff", size=12, family=FONT),
-            marker=dict(size=5 if big else 24 if text else 11, color=color, line=dict(color=SURFACE, width=0.5 if big else 2)),
+            textfont=dict(color=INK if color in ("#d5d9e4", LATE) else "#ffffff", size=9 if phone else 12, family=FONT),
+            marker=dict(size=(5 if big else 24 if text else 11) * (0.65 if phone else 1), color=color, line=dict(color=SURFACE, width=0.5 if big else 2)),
             hovertemplate="<b>%{text}</b><br>" + name + "<extra></extra>", name=f"{name} ({len(members)} người)",
         ))
     fig.update_layout(
-        height=height, margin=dict(l=0, r=0, t=4, b=0), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+        height=400 if phone else 480, margin=dict(l=0, r=0, t=4, b=0), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
         font=dict(family=FONT, color=INK_2), xaxis=dict(visible=False),
         yaxis=dict(visible=False, scaleanchor="x", scaleratio=1), dragmode="pan", hovermode="closest",
         legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=12), itemsizing="constant"),
@@ -357,8 +362,9 @@ def removal_figure(curves, n, height=380):
                                  name=name, line=dict(color=color or INK_2, width=2, dash=None if color else "6px,4px"),
                                  hovertemplate="%{y:.1f}%"))
     _base(fig, height)
-    fig.update_xaxes(title_text="Tỉ lệ người đã xoá", ticksuffix="%", showgrid=False, range=[0, 100], hoverformat=".1f",
+    fig.update_xaxes(title_text="Tỉ lệ người đã xoá", showgrid=False, range=[0, 100],
+                     tickvals=[0, 20, 40, 60, 80, 100], ticktext=["0%", "20%", "40%", "60%", "80%", "100%"], hoverformat=".1f",
                      showspikes=True, spikemode="across", spikethickness=1, spikecolor=OTHER, spikedash="solid")
     fig.update_yaxes(title_text="Nhóm lớn nhất còn lại", ticksuffix="%", range=[0, 104], tickvals=[0, 25, 50, 75, 100])
-    fig.update_layout(showlegend=True, hovermode="x unified", legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
+    fig.update_layout(showlegend=True, hovermode="x unified", margin_r=24, legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
     return fig

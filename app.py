@@ -32,7 +32,7 @@ from web import overview, viz  # noqa: E402
 
 DATA = ROOT / "data"
 KARATE = "Karate Club (34 người)"
-FACEBOOK = "Facebook SNAP (4.039 người)"
+FACEBOOK = "Facebook (4.039 người)"
 UPLOAD = "Tải tệp của bạn lên…"
 MEASURES = {
     "Degree (số bạn)": degree_centrality,
@@ -43,6 +43,8 @@ MEASURES = {
 SHORT = {name: name.split(" (") for name in MEASURES}   # "Degree (số bạn)" -> ["Degree", "số bạn)"]
 LINK_SCORES = {"Adamic–Adar": adamic_adar, "Số bạn chung": common_neighbors, "Jaccard": jaccard}
 RANDOM = "Ngẫu nhiên"
+# tren dien thoai: hinh mang thap hon va nut nho hon de khong de len nhau
+PHONE = "Mobi" in (st.context.headers.get("User-Agent") or "")
 SLOW = 1500   # tu so nguoi nay, Closeness va Betweenness mat tu vai giay toi vai phut
 
 
@@ -70,15 +72,15 @@ CSS = """<style>
         padding: 18px 20px 14px; box-shadow: 0 1px 2px rgba(27,34,54,.05), 0 8px 24px rgba(27,34,54,.08); }
     [class*="st-key-card"] h3 { margin: 0 0 2px; padding: 0; }
     [data-testid="stMarkdownContainer"] p.card-note { color: #5d6680; font-size: .85rem; margin: -2px 0 8px; }
-    [class*="st-key-stat"] { background: #262f48; border: 1px solid #323c5a; border-radius: 10px; padding: 8px 12px 6px; }
-    [class*="st-key-stat"] [data-testid="stMetricLabel"] p { font-size: .8rem; color: #a9b2cc; }
+    [class*="st-key-stat"] { background: #262f48; border: 1px solid #323c5a; border-radius: 10px; padding: 8px 10px 6px; }
+    [class*="st-key-stat"] [data-testid="stMetricLabel"] p { font-size: .77rem; color: #a9b2cc; }
     [class*="st-key-stat"] [data-testid="stMetricValue"] { color: #ffffff; font-size: 1.4rem; font-weight: 600; }
     [class*="st-key-card_kpi"] [data-testid="stMetricValue"] { font-size: 1.9rem; font-weight: 600; }
     [data-testid="stSidebar"] { box-shadow: 4px 0 24px rgba(27,34,54,.18); }
     [data-testid="stSidebar"] h2 { font-size: 1rem; margin-top: .4rem; }
     .stTabs [role="tablist"] { gap: 4px; background: #e1e5f0; padding: 4px; border-radius: 12px; width: fit-content;
-        border: 0 !important; box-shadow: none !important; margin-bottom: 6px; }
-    .stTabs [data-testid="stTab"] { height: 38px; padding: 0 16px; border-radius: 9px; font-weight: 500;
+        max-width: 100%; overflow-x: auto; scrollbar-width: none; border: 0 !important; box-shadow: none !important; margin-bottom: 6px; }
+    .stTabs [data-testid="stTab"] { height: 38px; flex-shrink: 0; padding: 0 16px; border-radius: 9px; font-weight: 500;
         border: 0 !important; color: #4c5571; }
     .stTabs .react-aria-SelectionIndicator { display: none !important; }
     .stTabs [data-testid="stTab"][aria-selected="true"] { background: #ffffff; color: #1b2236; font-weight: 600;
@@ -112,7 +114,7 @@ CSS = """<style>
         margin-right: 6px; font-size: 1.25em; vertical-align: -.22em !important; }
     h1 [role="img"], h3 [role="img"], [data-testid="stMetricLabel"] [role="img"], [role="tab"][aria-selected="true"] [role="img"] { color: #4357c6; }
     [data-testid="stSidebar"] h2 [role="img"] { color: #9aa8ff; }
-    .tb-wrap { overflow-x: auto; border: 1px solid #dfe3ee; border-radius: 10px; margin-bottom: 4px; }
+    .tb-wrap { overflow-x: auto; border: 1px solid #dfe3ee; border-radius: 10px; margin-bottom: 14px; }
     .tb { width: 100%; border-collapse: collapse; margin: 0 !important; font-size: .88rem; color: #1b2236; }
     .tb tr, .tb th, .tb td { border: 0 !important; }
     .tb th { background: #f4f5fa; color: #5d6680; font-weight: 600; font-size: .78rem; text-align: left; padding: 9px 9px !important; white-space: nowrap; }
@@ -128,12 +130,12 @@ CSS = """<style>
     .meter i b { display: block; height: 100%; border-radius: 3px; background: #4357c6; }
     .meter span { font-variant-numeric: tabular-nums; min-width: 44px; text-align: right; }
     .tag { display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
-    .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: .82rem; color: #5d6680; margin-top: 8px; }
+    .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; align-items: center; font-size: .82rem; color: #5d6680; margin: 8px 0 14px; }
     .ramp { width: 90px; height: 8px; border-radius: 4px; background: linear-gradient(90deg, #dde1f6, #4357c6); display: inline-block; vertical-align: middle; margin: 0 6px; }
     .key { display: inline-block; width: 14px; height: 14px; border-radius: 2px; vertical-align: -2px; margin-right: 5px; background: #fff; }
     [class*="st-key-stat"] { position: relative; }
     [class*="st-key-stat"] [class*="st-key-why"] { position: absolute; top: 2px; right: 2px; width: auto !important; }
-    [class*="st-key-why"] button { min-height: 0 !important; width: 28px; height: 28px; padding: 0 !important; color: #a9b2cc; }
+    [class*="st-key-why"] button { min-height: 0 !important; width: 24px; height: 26px; padding: 0 !important; color: #a9b2cc; }
     [class*="st-key-why"] button:hover { color: #ffb899; }
     .ex { color: #1b2236; font-size: .93rem; line-height: 1.55; }
     .ex p { margin: 0 0 10px; }
@@ -148,6 +150,9 @@ CSS = """<style>
     .ex-sub { font-size: .85rem; color: #4c5571; text-align: center; }
     .reading { font-size: .84rem; line-height: 1.55; color: #c3cae0; margin-top: 4px; }
     .reading b { color: #ffffff; }
+    .guide { max-width: 620px; margin-top: 12px; background: #ffffff; border: 1px solid #dfe3ee; border-radius: 14px; padding: 18px 20px; line-height: 1.55; }
+    .guide p { margin: 6px 0 12px; color: #4c5571; font-size: .92rem; }
+    .guide .sample { font-family: monospace; padding: 10px 14px; background: #f4f5fa; border-radius: 8px; color: #1b2236; font-size: .88rem; }
     [data-testid="stSidebar"] code { background: #323c5a; color: #e9ecf5; }
     [data-testid="stMain"] [data-testid="stCaptionContainer"] { color: #4c5571; opacity: 1; }
     /* chu HUST chim o khoang trong ben phai tieu de */
@@ -155,6 +160,8 @@ CSS = """<style>
     [data-testid="stSidebar"] { background: url("HUST_TOI") no-repeat center bottom 12px / 210px,
         linear-gradient(transparent 30px, #1b2236 95px, #1b2236 calc(100% - 170px), transparent calc(100% - 90px)), url("MACH_TOI") #1b2236; }
     @media (max-width: 1240px) { [data-testid="stMain"] { background: none; } }
+    @media (max-width: 640px) { .mx { min-width: 0; } .mx th { font-size: .56rem; } .mx-sub { font-size: .56rem; }
+        .mx th:first-child { width: 68px; } .mx th.mx-row { padding: 0 4px; } .mx-cell { font-size: .84rem; } }
     </style>"""
 for name, uri in BACKGROUND.items():
     CSS = CSS.replace(name, uri)
@@ -299,13 +306,19 @@ def mix(a, b, t):
     return "#" + "".join(f"{round(x + (y - x) * t):02x}" for x, y in zip(ca, cb))
 
 
+UPLOAD_GUIDE = """<div class="guide"><b>Chọn một tệp ở thanh bên trái để bắt đầu</b>
+<p>Tệp chữ (.txt, .csv, .edges), mỗi dòng là một quan hệ giữa hai người. Tên có thể là số hoặc chữ không có dấu cách;
+hai tên cách nhau bằng dấu cách, dấu phẩy hoặc dấu chấm phẩy. Dòng bắt đầu bằng # được bỏ qua.</p>
+<div class="sample">An Bình<br>Bình Chi<br>Chi An</div></div>"""
+
+
 def matrix_html(values, fmt, symbol):
     """Ma trận đối xứng dạng ô màu: đậm = giống nhau; viền mực cặp giống nhất, viền san hô cặp khác nhất."""
     names = list(MEASURES)
     pairs = [(round(values[a][b], 6), a, b) for i, a in enumerate(names) for b in names[i + 1:]]
     hi, lo = max(p[0] for p in pairs), min(p[0] for p in pairs)
-    hi_pair = next({a, b} for v, a, b in pairs if v == hi)
-    lo_pair = next({a, b} for v, a, b in pairs if v == lo) if lo < hi else None
+    hi_pairs = [(a, b) for v, a, b in pairs if v == hi]          # co the nhieu cap cung bang nhau
+    lo_pairs = [(a, b) for v, a, b in pairs if v == lo] if lo < hi else []
     span = (1 - lo) or 1
     head = "".join(f'<th>{SHORT[n][0]}<span class="mx-sub">{SHORT[n][1][:-1]}</span></th>' for n in names)
     rows = []
@@ -317,15 +330,19 @@ def matrix_html(values, fmt, symbol):
                 continue
             v = values[a][b]
             t = max(0.0, min(1.0, (v - lo) / span))
-            cls = "mx-cell" + (" mx-hi" if {a, b} == hi_pair else " mx-lo" if {a, b} == lo_pair else "")
+            cls = "mx-cell" + (" mx-hi" if (a, b) in hi_pairs or (b, a) in hi_pairs else
+                               " mx-lo" if (a, b) in lo_pairs or (b, a) in lo_pairs else "")
             cells.append(f'<td><span class="{cls}" style="background:{mix("#f1f2fb", "#4357c6", .15 + .85 * t)};'
                          f'color:{"#fff" if t > .55 else "#1b2236"}">{fmt.format(v).replace(".", ",")}</span></td>')
         rows.append(f'<tr><th class="mx-row">{SHORT[a][0]}<span class="mx-sub">{SHORT[a][1][:-1]}</span></th>{"".join(cells)}</tr>')
-    a, b = sorted(hi_pair, key=names.index)
-    text = f'<b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> giống nhau nhất ({symbol} = {fmt.format(hi).replace(".", ",")})'
-    if lo_pair:
-        a, b = sorted(lo_pair, key=names.index)
-        text += f'; <b>{SHORT[a][0]}</b> và <b>{SHORT[b][0]}</b> khác nhau nhiều nhất ({symbol} = {fmt.format(lo).replace(".", ",")})'
+
+    def say(found, value, what):
+        who = " và ".join(f"<b>{SHORT[x][0]}</b>" for x in found[0]) if len(found) == 1 else f"<b>{len(found)} cặp</b> cùng"
+        return f'{who} {what} nhất ({symbol} = {fmt.format(value).replace(".", ",")})'
+
+    text = say(hi_pairs, hi, "giống nhau")
+    if lo_pairs:
+        text += "; " + say(lo_pairs, lo, "khác nhau nhiều")
     html = f'<div class="mx-wrap"><table class="mx"><thead><tr><th></th>{head}</tr></thead><tbody>{"".join(rows)}</tbody></table></div>'
     return text + ".", html
 
@@ -334,6 +351,7 @@ def matrix_html(values, fmt, symbol):
 st.title(":material/hub: Phân tích mạng xã hội và phát hiện cộng đồng", anchor=False)
 st.caption("Mỗi người là một nút, mỗi quan hệ bạn bè là một cạnh. Màu nút là cộng đồng do Louvain tìm ra (riêng hình lan truyền tô theo đợt biết tin).")
 
+guide = st.container()                       # cho hien huong dan khi chua chon tep
 with st.sidebar:
     st.header(":material/database: Dữ liệu", anchor=False)
     choice = st.selectbox("Bộ dữ liệu", [KARATE, FACEBOOK, UPLOAD], key="dataset")
@@ -345,7 +363,7 @@ with st.sidebar:
     elif choice == UPLOAD:
         up = st.file_uploader("Tệp danh sách cạnh (mỗi dòng: `a b`, `a,b` hoặc `a;b`)", type=["txt", "csv", "edges"], key="upload")
         if up is None:
-            st.info("Chọn một tệp có mỗi dòng là một quan hệ giữa hai người.")
+            guide.markdown(UPLOAD_GUIDE, unsafe_allow_html=True)
             st.stop()
         content = up.getvalue()
         g, truth = load_data(UPLOAD, content=content)
@@ -406,7 +424,7 @@ people = sorted(g.name_of, key=lambda s: (0, int(s), "") if s.isdigit() else (1,
 def show_net():
     with card("net_controls"):
         c1, c2, c3 = st.columns(3, vertical_alignment="center")
-        color_comm = c1.toggle("Tô màu theo cộng đồng", value=True, key="color_comm")
+        color_comm = c1.toggle("Tô màu cộng đồng", value=True, key="color_comm")
         size_by = c2.selectbox("Kích thước nút theo", ["Đồng đều"] + list(MEASURES), key="size_by")
         label_mode = c3.selectbox("Nhãn nút", ["Tự động", "Tất cả", "Không"], key="label_mode")
     scores = None if size_by == "Đồng đều" else measure(key, size_by, g)
@@ -414,7 +432,7 @@ def show_net():
     with card("net", f"{title} – {vn(n)} người",
               "Rê chuột vào nút để xem thông tin, cuộn để phóng to, kéo để di chuyển, bấm chú giải để ẩn/hiện cộng đồng.", icon="hub"):
         plot(viz.network_figure(g, pos, comm if color_comm else None, scores, SHORT.get(size_by, [""])[0],
-                                labels={"Tự động": "auto", "Tất cả": "all", "Không": "none"}[label_mode]), "plot_net", network=True)
+                                phone=PHONE, labels={"Tự động": "auto", "Tất cả": "all", "Không": "none"}[label_mode]), "plot_net", network=True)
     with card("degree", "Phân bố số bạn", "Số người theo số bạn; đuôi dài bên phải là vài người có rất nhiều quan hệ.", icon="bar_chart"):
         plot(viz.degree_figure(g), "plot_degree")
 
@@ -434,10 +452,10 @@ def show_path():
             st.error("Hai người này nằm ở hai nhóm rời nhau nên không có đường nối.")
         else:
             with card("path", f"Đường nối người {src} và người {dst}", icon="route"):
-                st.success(f"Đường ngắn nhất dài {len(path) - 1} bước" +
-                           (f", qua {len(path) - 2} người trung gian." if len(path) > 2 else ": hai người là bạn của nhau."))
+                note(f"Đường ngắn nhất dài <b>{len(path) - 1}</b> bước" +
+                     (f", qua <b>{len(path) - 2}</b> người trung gian." if len(path) > 2 else ": hai người là bạn của nhau."))
                 st.markdown(chain_html(g, path, comm), unsafe_allow_html=True)
-                plot(viz.network_figure(g, pos, comm, path=path), "plot_path", network=True)
+                plot(viz.network_figure(g, pos, comm, path=path, phone=PHONE), "plot_path", network=True)
     dist = bfs_distances(g, s)
     far = max(dist)
     with card("reach", f"Từ người {src} đi được tới bao nhiêu người?", "Số người cách đúng 1, 2, 3… bước (bạn, bạn của bạn…), tính bằng BFS.", icon="social_distance"):
@@ -466,7 +484,7 @@ def show_comm():
         else:
             st.metric(":material/diversity_3: Cộng đồng lớn nhất", f"{vn(len(groups[0]))} người")
     with card("comm", "Các cộng đồng tìm được", "Thuật toán Louvain, tối ưu modularity.", icon="groups"):
-        plot(viz.network_figure(g, pos, comm), "plot_comm", network=True)
+        plot(viz.network_figure(g, pos, comm, phone=PHONE), "plot_comm", network=True)
     with card("comm_size", "Số người từng cộng đồng", "Xếp từ đông nhất; màu khớp với hình mạng ở trên.", icon="bar_chart"):
         plot(viz.community_figure(comm), "plot_comm_size")
     with card("comm_table", "Thành viên từng cộng đồng", "Người ảnh hưởng nhất = PageRank cao nhất trong nhóm.", icon="table_rows"):
@@ -544,14 +562,19 @@ def show_sim():
         st.session_state["turn"] = turn
         rounds = cascade(g, ranking(measure(key, seed_by, g))[:seeds_k], p, random.Random(42 + turn))
         note(f"Lần này <b>{vn(sum(map(len, rounds)))}</b> trên {vn(n)} người biết tin sau <b>{len(rounds) - 1}</b> đợt kể.")
-        plot(viz.spread_figure(g, pos, rounds), "plot_spread", network=True)
+        plot(viz.spread_figure(g, pos, rounds, phone=PHONE), "plot_spread", network=True)
         if len(rounds) > 2:
             st.markdown('<div class="mx-title">Số người biết tin sau mỗi đợt</div>', unsafe_allow_html=True)
             plot(viz.growth_figure(rounds, n), "plot_growth")
     with card("spread_compare", "Nên bắt đầu từ ai?",
               "Số người biết tin trung bình qua nhiều lần mô phỏng, theo cách chọn người khởi đầu.", icon="rocket_launch"):
-        plot(viz.bar_figure(spread_means(key, usable, seeds_k, p, 200 if n <= SLOW else 50, g), "người biết tin"),
-             "plot_spread_compare")
+        means = spread_means(key, usable, seeds_k, p, 200 if n <= SLOW else 50, g)
+        top = vn(max(means.values()), 1)
+        best = [name for name in means if vn(means[name], 1) == top]
+        if RANDOM not in best:
+            note(f"Tốt nhất là chọn theo <b>{', '.join(best)}</b>: tin tới trung bình <b>{top}</b> người, "
+                 f"gấp {vn(max(means.values()) / means[RANDOM], 1)} lần chọn ngẫu nhiên.")
+        plot(viz.bar_figure(means, "người biết tin"), "plot_spread_compare")
 
     with card("suggest", "Gợi ý kết bạn", "Những người chưa quen nhưng có bạn chung, điểm cao đứng trước.", icon="person_add"):
         c1, c2 = st.columns(2)
