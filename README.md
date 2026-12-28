@@ -11,7 +11,7 @@ src/sna/     mã nguồn các thuật toán
 app.py       giao diện web (Streamlit)
 web/         phần vẽ hình và giải thích số liệu cho giao diện web
 tests/       các file test chạy bằng pytest
-scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo, thực nghiệm mở rộng)
+scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo, thực nghiệm mở rộng, thử trên mạng lớn)
 docs/        kết quả thực nghiệm
 data/        dữ liệu (dữ liệu thô để trong data/raw/, không đẩy lên repo)
 ```

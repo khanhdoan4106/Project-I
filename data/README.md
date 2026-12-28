@@ -21,6 +21,13 @@ python scripts/download_data.py
 
 Script tải file nén về `data/raw/` (đã có thì không tải lại, thêm `--force` để tải lại), giải nén ra `data/facebook_combined.txt` rồi kiểm tra lại số nút và số cạnh. File nén không được đẩy lên repo.
 
+## Mạng lớn (không có trong repo)
+
+Dùng cho `scripts/large_networks.py`, tải về `data/raw/` bằng `python scripts/download_large.py` (khoảng 15 MB):
+
+- ego-Twitter (81.306 người, coi là vô hướng thì có 1.342.296 quan hệ): https://snap.stanford.edu/data/ego-Twitter.html
+- com-DBLP (317.080 người, 1.049.866 quan hệ, có nhãn cộng đồng): https://snap.stanford.edu/data/com-DBLP.html
+
 ## Karate Club
 
 Nguồn: mạng câu lạc bộ karate của Zachary (1977), lấy từ `networkx.karate_club_graph()`.
