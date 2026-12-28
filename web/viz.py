@@ -289,6 +289,52 @@ def ranking_figure(g, scores, order, comm, label):
     return _rows(fig, len(order), max(scores[u] for u in order), row=40)   # cao bang bang xep hang ben canh
 
 
+def person_figure(g, pos, comm, u, phone=False):
+    """Mạng nền xám, làm nổi một người và bạn bè của người đó; màu bạn là cộng đồng của họ."""
+    n = g.num_vertices()
+    big = n > 500
+    Scatter = go.Scattergl if big else go.Scatter
+    fig = go.Figure()
+    friends = g.adj[u]
+    edges = [(a, b) for a in range(n) for b in g.adj[a] if a < b and u not in (a, b)]
+    for pairs, color, width, opacity in [(edges, EDGE, 0.4 if big else 0.8, 0.35),
+                                         ([(u, v) for v in friends], INK_2, 0.6 if len(friends) > 60 else 1.5, 0.7)]:
+        xs, ys = _edges(pos, pairs)
+        fig.add_trace(Scatter(x=xs, y=ys, mode="lines", line=dict(color=color, width=width), opacity=opacity,
+                              hoverinfo="skip", showlegend=False))
+
+    colors, number = community_colors(comm), community_number(comm)
+    by = {}
+    for v in friends:
+        by.setdefault(number[comm[v]], []).append(v)
+    size = (5 if big else 9 if n > 300 else 14 if n > 60 else 24) * (0.65 if phone else 1)
+    others = [v for v in range(n) if v != u and v not in friends]
+    layers = [(f"Chưa quen ({len(others)} người)", "#d5d9e4", others, size)]
+    layers += [(f"Bạn ở cộng đồng {i} ({len(m)} người)", colors[comm[m[0]]], m, size * (1.4 if n > 60 else 1))
+               for i, m in sorted(by.items())]
+    layers.append((f"Người {g.name_of[u]}", colors[comm[u]], [u], max(size * 1.5, 16)))
+    text = n <= 50
+    for name, color, members, s in layers:
+        if not members:
+            continue
+        me = members == [u]
+        fig.add_trace(Scatter(
+            x=pos[members, 0], y=pos[members, 1], mode="markers+text" if text or me else "markers",
+            text=[g.name_of[v] for v in members], textposition="middle center" if text else "top center",
+            textfont=dict(color="#ffffff" if text and color != "#d5d9e4" else INK, size=9 if phone and text else 12, family=FONT),
+            marker=dict(size=s, color=color, opacity=1, line=dict(color=INK if me else SURFACE, width=3 if me else 0.5 if big else 2)),
+            customdata=[g.degree(v) for v in members],
+            hovertemplate="<b>%{text}</b><br>Số bạn: %{customdata}<extra></extra>", name=name,
+        ))
+    fig.update_layout(
+        height=400 if phone else 480, margin=dict(l=0, r=0, t=4, b=0), paper_bgcolor=SURFACE, plot_bgcolor=SURFACE,
+        font=dict(family=FONT, color=INK_2), xaxis=dict(visible=False),
+        yaxis=dict(visible=False, scaleanchor="x", scaleratio=1), dragmode="pan", hovermode="closest",
+        legend=dict(orientation="h", yanchor="top", y=-0.02, x=0, font=dict(size=12), itemsizing="constant"),
+    )
+    return fig
+
+
 def spread_figure(g, pos, rounds, phone=False):
     """Mạng tô màu theo đợt biết tin: đậm là biết sớm, xám là chưa biết."""
     n = g.num_vertices()

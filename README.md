@@ -43,4 +43,4 @@ Sau khi cài thư viện, chạy trong thư mục repo:
 streamlit run app.py
 ```
 
-Trình duyệt sẽ mở trang web gồm 5 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo, mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền của mạng). Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình (mỗi dòng là hai người, cách nhau bằng dấu cách, dấu phẩy hoặc dấu chấm phẩy).
+Trình duyệt sẽ mở trang web gồm 6 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo, hồ sơ một người (thứ hạng, bạn bè, gợi ý kết bạn), mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền của mạng). Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình (mỗi dòng là hai người, cách nhau bằng dấu cách, dấu phẩy hoặc dấu chấm phẩy).
