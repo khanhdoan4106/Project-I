@@ -1,7 +1,7 @@
 """Giao diện web của dự án. Chạy:  streamlit run app.py
 
-Sáu trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo,
-hồ sơ một người, mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền).
+Bảy trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo,
+hồ sơ một người, mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền), so sánh các thuật toán.
 Mọi thuật toán lấy từ src/sna; phần vẽ hình nằm trong web/viz.py.
 """
 
@@ -21,6 +21,7 @@ from sna.centrality import betweenness_centrality, closeness_centrality, degree_
 from sna.compare import overlap, rank_of, ranking, spearman  # noqa: E402
 from sna.graph import Graph  # noqa: E402
 from sna.io import load_graph, read_edges  # noqa: E402
+from sna.labelprop import label_propagation  # noqa: E402
 from sna.linkpred import adamic_adar, common_neighbors, jaccard, suggest  # noqa: E402
 from sna.louvain import louvain, modularity  # noqa: E402
 from sna.pagerank import pagerank  # noqa: E402
@@ -28,7 +29,7 @@ from sna.robustness import largest_component_curve, robustness_index  # noqa: E4
 from sna.spread import average_spread, cascade, random_spread  # noqa: E402
 from sna.stats import summary  # noqa: E402
 from sna.traversal import bfs_distances, shortest_path  # noqa: E402
-from web import overview, viz  # noqa: E402
+from web import compare, overview, viz  # noqa: E402
 
 DATA = ROOT / "data"
 KARATE = "Karate Club (34 người)"
@@ -121,6 +122,12 @@ CSS = """<style>
     .tb td { padding: 8px 9px !important; border-top: 1px solid #edeff5 !important; vertical-align: middle; }
     .tb tbody tr:hover { background: #f7f8fc; }
     .tb .num { text-align: right; font-variant-numeric: tabular-nums; }
+    .tb .line { white-space: nowrap; }
+    [class*="st-key-cmp_topic"] button[aria-checked="true"] {
+        background: #4357c6 !important; border-color: #4357c6 !important; color: #ffffff !important; }
+    .tb .mid { min-width: 150px; line-height: 1.45; }
+    .lessons { margin: 0 0 10px; padding-left: 1.2rem; color: #1b2236; font-size: .93rem; line-height: 1.55; }
+    .lessons li { margin-bottom: 6px; }
     .tb .wide { min-width: 260px; color: #4c5571; line-height: 1.5; }
     .rank { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%;
         background: #eef0f7; color: #4c5571; font-size: .78rem; font-weight: 600; }
@@ -161,7 +168,12 @@ CSS = """<style>
         linear-gradient(transparent 30px, #1b2236 95px, #1b2236 calc(100% - 170px), transparent calc(100% - 90px)), url("MACH_TOI") #1b2236; }
     @media (max-width: 1240px) { [data-testid="stMain"] { background: none; } }
     @media (max-width: 640px) { .mx { min-width: 0; } .mx th { font-size: .56rem; } .mx-sub { font-size: .56rem; }
-        .mx th:first-child { width: 68px; } .mx th.mx-row { padding: 0 4px; } .mx-cell { font-size: .84rem; } }
+        .mx th:first-child { width: 68px; } .mx th.mx-row { padding: 0 4px; } .mx-cell { font-size: .84rem; }
+        .tb.stack thead { display: none; }
+        .tb.stack tr { display: block; padding: 10px 12px; border-bottom: 1px solid #dfe3ee !important; }
+        .tb.stack tr:last-child { border-bottom: 0 !important; }
+        .tb.stack td { display: block; padding: 3px 0 !important; border: 0 !important; }
+        .tb.stack td.mid::before { content: attr(data-label) ": "; color: #5d6680; font-weight: 600; font-size: .8rem; } }
     </style>"""
 for name, uri in BACKGROUND.items():
     CSS = CSS.replace(name, uri)
@@ -182,11 +194,17 @@ def note(html):
     st.markdown(f'<div class="note"><span class="ms" aria-hidden="true">lightbulb</span>{html}</div>', unsafe_allow_html=True)
 
 
-def table(head, rows):
-    """Bảng dùng chung. head: danh sách (tên cột, lớp CSS); ô là HTML nên tên người phải qua escape trước."""
+def table(head, rows, stack=False):
+    """Bảng dùng chung. head: danh sách (tên cột, lớp CSS); ô là HTML nên tên người phải qua escape trước.
+
+    stack: bảng nhiều chữ, trên điện thoại mỗi dòng thành một khối, tên cột đứng trước từng ô.
+    """
+    def label(name):
+        return f' data-label="{name}"' if stack else ""
+
     th = "".join(f'<th class="{cls}">{name}</th>' for name, cls in head)
-    body = "".join("<tr>" + "".join(f'<td class="{cls}">{cell}</td>' for (_, cls), cell in zip(head, row)) + "</tr>" for row in rows)
-    st.markdown(f'<div class="tb-wrap"><table class="tb"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>',
+    body = "".join("<tr>" + "".join(f'<td class="{cls}"{label(name)}>{cell}</td>' for (name, cls), cell in zip(head, row)) + "</tr>" for row in rows)
+    st.markdown(f'<div class="tb-wrap"><table class="tb{" stack" if stack else ""}"><thead><tr>{th}</tr></thead><tbody>{body}</tbody></table></div>',
                 unsafe_allow_html=True)
 
 
@@ -261,6 +279,17 @@ def measure(key, name, _g):
 def communities(key, _g):
     comm = louvain(_g)
     return comm, modularity(_g, comm)
+
+
+@st.cache_data(show_spinner="Đang chạy lan truyền nhãn…", max_entries=8)
+def label_runs(key, _g, runs=5):
+    found = [label_propagation(_g, random.Random(seed)) for seed in range(runs)]
+    return [(comm, modularity(_g, comm)) for comm in found]
+
+
+@st.cache_data(max_entries=1)
+def measured():
+    return compare.load()
 
 
 @st.cache_data(show_spinner="Đang tính bố cục…", max_entries=8)
@@ -653,10 +682,94 @@ def show_sim():
         plot(viz.removal_figure(curves, n), "plot_robust")
 
 
+# ------------------------------------------------------------------ 7. so sánh thuật toán
+TOPICS = ["Chọn thuật toán nào?", "Tìm cộng đồng", "Đo ảnh hưởng", "Gợi ý kết bạn", "Với mạng xã hội lớn"]
+
+
+def text_table(head, rows):
+    table([(name, "" if i == 0 else "mid") for i, name in enumerate(head)],
+          [[f"<b>{row[0]}</b>", *row[1:]] for row in rows], stack=True)
+
+
+def verdict_cards(name, methods, lessons):
+    with card(f"{name}_methods", "Mạnh, yếu và hợp khi nào", icon="balance"):
+        text_table(compare.METHOD_HEAD, methods)
+    with card(f"{name}_lessons", "Rút ra", icon="lightbulb"):
+        st.markdown('<ul class="lessons">' + "".join(f"<li>{x}</li>" for x in lessons) + "</ul>", unsafe_allow_html=True)
+
+
+def compare_communities(d):
+    notes = compare.community_notes(d)
+    both = (compare.LOUVAIN, compare.LABELS)
+    left, right = st.columns(2)
+    for col, kind, title, sub, x_title, name in [
+            (left, "blur", "Khi các nhóm lẫn vào nhau", "Mạng tự tạo: 10 nhóm, mỗi nhóm 50 người.", "Tỉ lệ quan hệ nối ngẫu nhiên", "{:.0%}"),
+            (right, "ring", "Khi có rất nhiều nhóm nhỏ", "Mạng tự tạo: các nhóm 5 người nối thành vòng.", "Số nhóm thật", "{}")]:
+        with col, card(f"cmp_{kind}", title, sub, icon="science"):
+            plot(viz.lines_figure([name.format(row["x"]) for row in d[kind]], {m: [row[m]["f1"] for row in d[kind]] for m in both},
+                                  x_title, "Khớp nhóm thật (F1)", percent=True), f"plot_cmp_{kind}")
+            note(notes[kind])
+    with card("cmp_real", "Trên mạng thật", "Karate Club và com-DBLP có nhãn nhóm thật nên tính được độ khớp.", icon="public"):
+        note(notes["real"])
+        table([("Mạng", "line"), ("Thuật toán", "line"), ("Số cộng đồng", "num"), ("Modularity", "num"), ("Khớp nhóm thật", "num"), ("Đoán bừa", "num")],
+              [[row["net"], f"<b>{row['method']}</b>", vn(row["groups"]), vn(row["q"], 3),
+                *("–" if row[x] is None else vn(row[x], 3) for x in ("f1", "f1_random"))] for row in d["communities"]])
+    with card("cmp_live", "Chạy thử trên mạng đang xem", "Louvain chạy một lần; lan truyền nhãn chạy 5 lần để thấy kết quả thay đổi.", icon="play_circle"):
+        rows = [("Louvain", comm, q)] + [(f"Lan truyền nhãn, lần {i + 1}", c, x) for i, (c, x) in enumerate(label_runs(key, g))]
+        head = [("Thuật toán", "line"), ("Số cộng đồng", "num"), ("Cộng đồng lớn nhất", "num"), ("Modularity", "num")]
+        table(head + ([("Đúng nhóm thật", "num")] if truth else []),
+              [[f"<b>{name}</b>", vn(len(set(c))), vn(len(viz.groups_of(c)[0])), vn(x, 3)] + ([f"{accuracy(c, truth)}/{n}"] if truth else [])
+               for name, c, x in rows])
+    verdict_cards("cmp_comm", compare.COMMUNITY_METHODS, compare.COMMUNITY_LESSONS)
+
+
+def compare_influence(d):
+    notes = compare.influence_notes(d)
+    with card("cmp_fakes", "Độ đo nào dễ bị bạn ảo đánh lừa?",
+              "Thêm bạn ảo cho 20 người bình thường ở mạng Facebook 500 người, lấy hạng ở giữa. Càng lên cao là hạng càng tốt.", icon="smart_toy"):
+        plot(viz.lines_figure([str(row["count"]) for row in d["fakes"]], {m: [row[m] for row in d["fakes"]] for m in compare.MEASURES},
+                              "Số bạn ảo thêm vào", "Hạng trong 500 người", reverse=True, height=340), "plot_cmp_fakes")
+        note(notes["fakes"])
+    with card("cmp_seeds", "Mỗi việc hợp với một độ đo", compare.INFLUENCE_CAPTION, icon="target"):
+        note(notes["seeds"])
+        table([(name, "num" if i else "") for i, name in enumerate(compare.INFLUENCE_HEAD)],
+              [[f"<b>{row[0]}</b>", *row[1:]] for row in compare.INFLUENCE_RESULTS])
+    verdict_cards("cmp_influence", compare.INFLUENCE_METHODS, compare.INFLUENCE_LESSONS)
+
+
+def compare_links(d):
+    with card("cmp_links", "Gợi ý 10 người thì trúng bao nhiêu?",
+              "Giấu 10% số quan hệ rồi gợi ý. Trúng là có ít nhất một người bạn bị giấu nằm trong 10 gợi ý. Ít bạn là còn tối đa 5 bạn.", icon="person_search"):
+        name = st.selectbox("Mạng", ["Facebook", "ego-Twitter", "com-DBLP"], key="cmp_net")
+        plot(viz.hits_figure(compare.link(d, name, False)["hits"], compare.link(d, name, True)["hits"]), "plot_cmp_links")
+        note(compare.link_note(d, name))
+    verdict_cards("cmp_link", compare.LINK_METHODS, compare.LINK_LESSONS)
+
+
+@st.fragment
+def show_compare():
+    d = measured()
+    with card("cmp_controls"):
+        topic = st.segmented_control("Xem phần", TOPICS, default=TOPICS[0], required=True, key="cmp_topic")
+    if topic == TOPICS[0]:
+        with card("cmp_choices", "Chọn thuật toán nào?", "Không có thuật toán tốt nhất cho mọi việc; bảng này tóm tắt từ các thí nghiệm ở những phần bên cạnh.", icon="rule"):
+            text_table(compare.CHOICES_HEAD, compare.choices(d))
+    elif topic == TOPICS[1]:
+        compare_communities(d)
+    elif topic == TOPICS[2]:
+        compare_influence(d)
+    elif topic == TOPICS[3]:
+        compare_links(d)
+    else:
+        with card("cmp_big", "So với X, Facebook, Snapchat", compare.REAL_NOTE, icon="apartment"):
+            text_table(compare.REAL_HEAD, compare.REAL)
+
+
 # ------------------------------------------------------------------ ghép các trang
 # moi trang la mot fragment: doi lua chon o trang nao thi chi trang do chay lai
 for tab, show in zip(st.tabs([":material/hub: Mạng lưới", ":material/route: Tìm đường nối", ":material/groups: Cộng đồng",
-                              ":material/leaderboard: Xếp hạng ảnh hưởng", ":material/person: Hồ sơ", ":material/science: Mô phỏng"]),
-                     [show_net, show_path, show_comm, show_rank, show_person, show_sim]):
+                              ":material/leaderboard: Xếp hạng", ":material/person: Hồ sơ", ":material/science: Mô phỏng",
+                              ":material/balance: So sánh"]),
+                     [show_net, show_path, show_comm, show_rank, show_person, show_sim, show_compare]):
     with tab:
         show()

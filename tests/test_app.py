@@ -8,7 +8,7 @@ import pytest
 
 from sna.io import load_graph
 from sna.stats import summary
-from web import overview, viz
+from web import compare, overview, viz
 
 ROOT = Path(__file__).resolve().parent.parent
 apptest = pytest.importorskip("streamlit.testing.v1")
@@ -52,7 +52,7 @@ def test_app_karate_default():
     assert not at.exception, [e.value for e in at.exception]
     overview = {m.label: m.value for m in at.sidebar.metric}
     assert overview["Số người"] == "34" and overview["Số quan hệ"] == "78"
-    assert len(at.tabs) == 6
+    assert len(at.tabs) == 7
     kpi = {m.label.split(": ")[-1]: m.value for m in at.main.metric}
     assert kpi["Modularity Q"] == "0,4156" and kpi["Xếp đúng nhóm thật"] == "32/34"
 
@@ -122,7 +122,7 @@ def test_app_tiny_upload(text):
     at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
     at.file_uploader(key="upload").upload("mang.txt", text.encode(), "text/plain").run()
     assert not at.exception, [e.value for e in at.exception]
-    assert len(at.tabs) == 6
+    assert len(at.tabs) == 7
 
 
 @pytest.mark.parametrize("content", ["An;Bình\nBình;Chi\n".encode(), "An Bình\nBình Chi\n".encode("utf-16")])
@@ -169,3 +169,26 @@ def test_person_figure():
     u = g.id_of["11"]                                         # chi co mot ban la nguoi 0
     fig = viz.person_figure(g, viz.layout(g), [0] * 34, u)
     assert [t.name for t in fig.data if t.name] == ["Chưa quen (32 người)", "Bạn ở cộng đồng 1 (1 người)", "Người 11"]
+
+
+def test_app_compare_topics():
+    at = new_app().run()
+    seen = {"Tìm cộng đồng": "Khi các nhóm lẫn vào nhau", "Đo ảnh hưởng": "Độ đo nào dễ bị bạn ảo đánh lừa?",
+            "Gợi ý kết bạn": "Gợi ý 10 người thì trúng bao nhiêu?", "Với mạng xã hội lớn": "So với X, Facebook, Snapchat"}
+    for topic, title in seen.items():
+        at.button_group(key="cmp_topic").set_value(topic).run()
+        assert not at.exception, [e.value for e in at.exception]
+        assert any(title in h.value for h in at.subheader)
+
+
+def test_compare_notes_match_data():
+    d = compare.load()
+    dblp = {m: compare.net(d, "com-DBLP", m) for m in (compare.LOUVAIN, compare.LABELS)}
+    # cac nhan xet viet san chi dung khi so lieu con nhu the nay
+    assert dblp["Louvain"]["q"] > dblp["Lan truyền nhãn"]["q"] and dblp["Louvain"]["f1"] < dblp["Lan truyền nhãn"]["f1"]
+    assert compare.at(d["blur"], 0.5)["Louvain"]["f1"] > 0.9 > 0.5 > compare.at(d["blur"], 0.5)["Lan truyền nhãn"]["f1"]
+    for name in ("Facebook", "ego-Twitter", "com-DBLP"):
+        few = compare.link(d, name, True)["hits"]
+        assert max(few, key=few.get) == compare.WALK and min(few, key=few.get) == compare.POPULAR
+    five = d["fakes"][1]
+    assert five["count"] == 5 and five["Betweenness"] < five["PageRank"] < five["Closeness"] < five["Degree"]

@@ -12,6 +12,7 @@ CATEGORICAL = ["#4357c6", "#e4683f", "#1a9c8c", "#873747", "#2e8fd6", "#c48a00",
 OTHER = "#9aa1b5"
 # mau rieng cua tung cach xep hang, giu nguyen o moi bieu do du mang lon hay nho
 MEASURE_COLORS = {"Degree": "#4357c6", "Closeness": "#e4683f", "Betweenness": "#1a9c8c", "PageRank": "#873747"}
+METHOD_COLORS = {"Louvain": "#4357c6", "Lan truyền nhãn": "#e4683f", **MEASURE_COLORS}
 WAVES = ["#26357f", "#4357c6", "#6d7edb"]       # dot 1, 2, 3: cang som cang dam
 LATE = "#98a4ea"
 SURFACE = "#ffffff"
@@ -413,4 +414,45 @@ def removal_figure(curves, n, height=380):
                      showspikes=True, spikemode="across", spikethickness=1, spikecolor=OTHER, spikedash="solid")
     fig.update_yaxes(title_text="Nhóm lớn nhất còn lại", ticksuffix="%", range=[0, 104], tickvals=[0, 25, 50, 75, 100])
     fig.update_layout(showlegend=True, hovermode="x unified", margin_r=24, legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
+    return fig
+
+
+def lines_figure(xs, series, x_title, y_title, unit="", percent=False, reverse=False, height=300):
+    """Đường so sánh các cách làm khi một điều kiện thay đổi; các mốc x cách đều nhau.
+
+    percent: giá trị 0..1 hiện thành %; reverse: trục đảo ngược (hạng 1 nằm trên cùng).
+    """
+    fig = go.Figure()
+    for name, ys in series.items():
+        color = METHOD_COLORS.get(name)          # duong khong co mau rieng la dap an that: xam, net dut
+        fig.add_trace(go.Scatter(
+            x=xs, y=[100 * y for y in ys] if percent else ys, name=name, mode="lines+markers",
+            line=dict(color=color or INK_2, width=2, dash=None if color else "6px,4px"),
+            marker=dict(size=8, color=color or INK_2, line=dict(color=SURFACE, width=2)),
+            hovertemplate="%{y:.0f}" + ("%" if percent else unit)))
+    _base(fig, height)
+    fig.update_xaxes(type="category", title_text=x_title, showgrid=False)
+    fig.update_yaxes(title_text=y_title, ticksuffix="%" if percent else "")
+    if percent:
+        fig.update_yaxes(range=[0, 106], tickvals=[0, 25, 50, 75, 100])
+    elif reverse:
+        top = max(max(ys) for ys in series.values())
+        fig.update_yaxes(range=[top * 1.08, -top * 0.05], tickvals=[1, *range(50, int(top) + 1, 50)])
+    fig.update_layout(showlegend=True, hovermode="x unified", margin_r=20,
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0))
+    return fig
+
+
+def hits_figure(everyone, few):
+    """Tỉ lệ gợi ý trúng của từng cách, tách mọi người và người ít bạn; cách tốt nhất nằm trên cùng."""
+    names = sorted(everyone, key=lambda k: everyone[k])
+    fig = go.Figure()
+    for label, values, color in (("Người ít bạn", few, "#98a4ea"), ("Mọi người", everyone, "#26357f")):
+        fig.add_trace(go.Bar(x=[100 * values[k] for k in names], y=names, orientation="h", name=label, marker_color=color,
+                             text=[f"{100 * values[k]:.0f}%" for k in names],
+                             hovertemplate="<b>%{y}</b><br>" + label + ": %{x:.1f}%<extra></extra>"))
+    _rows(fig, len(names), 100, row=58)
+    fig.update_traces(width=0.36)
+    fig.update_layout(barmode="group", bargap=0.25, showlegend=True, height=58 * len(names) + 60,
+                      legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, traceorder="reversed"))
     return fig
