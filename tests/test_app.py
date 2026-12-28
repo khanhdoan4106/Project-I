@@ -52,7 +52,7 @@ def test_app_karate_default():
     assert not at.exception, [e.value for e in at.exception]
     overview = {m.label: m.value for m in at.sidebar.metric}
     assert overview["Số người"] == "34" and overview["Số quan hệ"] == "78"
-    assert len(at.tabs) == 5
+    assert len(at.tabs) == 6
     kpi = {m.label.split(": ")[-1]: m.value for m in at.main.metric}
     assert kpi["Modularity Q"] == "0,4156" and kpi["Xếp đúng nhóm thật"] == "32/34"
 
@@ -101,7 +101,7 @@ def test_app_simulation_tab():
     assert not at.exception, [e.value for e in at.exception]
     notes = " ".join(m.value for m in at.markdown)
     assert "người biết tin sau" in notes and "Mạng vỡ nhanh nhất" in notes
-    html = next(m.value for m in at.markdown if ">Bạn chung</th>" in m.value)
+    html = [m.value for m in at.markdown if ">Bạn chung</th>" in m.value][-1]      # bang o trang Mo phong
     names = re.findall(r'<td class=""><b>(.*?)</b></td>', html)
     common = [int(x) for x in re.findall(r'<td class="num">(\d+)</td>', html)]
     assert len(names) == len(common) > 0 and common == sorted(common, reverse=True)
@@ -122,7 +122,7 @@ def test_app_tiny_upload(text):
     at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
     at.file_uploader(key="upload").upload("mang.txt", text.encode(), "text/plain").run()
     assert not at.exception, [e.value for e in at.exception]
-    assert len(at.tabs) == 5
+    assert len(at.tabs) == 6
 
 
 @pytest.mark.parametrize("content", ["An;Bình\nBình;Chi\n".encode(), "An Bình\nBình Chi\n".encode("utf-16")])
@@ -151,3 +151,21 @@ def test_app_upload_guide():
     at = new_app().run()
     at.selectbox(key="dataset").select("Tải tệp của bạn lên…").run()
     assert not at.exception and any("Chọn một tệp ở thanh bên trái" in m.value for m in at.markdown)
+
+
+def test_app_person():
+    at = new_app().run()
+    assert at.selectbox(key="person_karate").value == "33"           # mac dinh la nguoi nhieu ban nhat
+    at.selectbox(key="person_karate").select("0").run()
+    assert not at.exception, [e.value for e in at.exception]
+    kpi = {m.label.split(": ")[-1]: m.value for m in at.main.metric}
+    assert kpi["Số bạn"] == "16" and kpi["Ngoài nhóm"] == "6/16" and kpi["Cỡ cộng đồng 2"] == "12"
+    notes = " ".join(m.value for m in at.markdown)
+    assert "<b>Closeness</b>: hạng 1 trên 34 người" in notes
+
+
+def test_person_figure():
+    g = load_graph(ROOT / "data" / "karate.txt")
+    u = g.id_of["11"]                                         # chi co mot ban la nguoi 0
+    fig = viz.person_figure(g, viz.layout(g), [0] * 34, u)
+    assert [t.name for t in fig.data if t.name] == ["Chưa quen (32 người)", "Bạn ở cộng đồng 1 (1 người)", "Người 11"]

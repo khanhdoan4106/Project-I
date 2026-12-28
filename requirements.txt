@@ -1,7 +1,7 @@
 networkx  # dùng trong test và scripts/export_karate.py, không dùng trong src/
 pytest
 scipy  # nx.pagerank trong test cần scipy
-streamlit  # giao diện web (app.py)
-plotly
+streamlit==1.68.*  # giao diện web (app.py); giữ phiên bản vì CSS phụ thuộc vào nó
+plotly==7.*
 pandas
 numpy

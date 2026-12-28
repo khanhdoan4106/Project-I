@@ -1,7 +1,7 @@
 """Giao diện web của dự án. Chạy:  streamlit run app.py
 
-Năm trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo,
-mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền).
+Sáu trang: mạng lưới, tìm đường nối hai người, cộng đồng (Louvain), xếp hạng và so sánh độ đo,
+hồ sơ một người, mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền).
 Mọi thuật toán lấy từ src/sna; phần vẽ hình nằm trong web/viz.py.
 """
 
@@ -218,6 +218,7 @@ def plot(fig, key, network=False):
 
 
 # ------------------------------------------------------------------ dữ liệu và tính toán (có cache)
+# max_entries: chi giu vai mang gan nhat, tranh day bo nho khi nhieu nguoi cung mo trang
 def subgraph_first(edges, k):
     # do thi con gom k nguoi dau tien (ten 0..k-1) va cac canh giua ho, giong scripts/benchmark.py
     g = Graph()
@@ -229,7 +230,7 @@ def subgraph_first(edges, k):
     return g
 
 
-@st.cache_resource(show_spinner="Đang đọc dữ liệu…")
+@st.cache_resource(show_spinner="Đang đọc dữ liệu…", max_entries=8)
 def load_data(name, k=0, content=None):
     if name == KARATE:
         g = load_graph(DATA / "karate.txt")
@@ -251,30 +252,30 @@ def load_data(name, k=0, content=None):
     return g, None
 
 
-@st.cache_data(show_spinner="Đang tính độ đo…")
+@st.cache_data(show_spinner="Đang tính độ đo…", max_entries=32)
 def measure(key, name, _g):
     return MEASURES[name](_g)
 
 
-@st.cache_data(show_spinner="Đang chạy Louvain…")
+@st.cache_data(show_spinner="Đang chạy Louvain…", max_entries=8)
 def communities(key, _g):
     comm = louvain(_g)
     return comm, modularity(_g, comm)
 
 
-@st.cache_data(show_spinner="Đang tính bố cục…")
+@st.cache_data(show_spinner="Đang tính bố cục…", max_entries=8)
 def positions(key, _g):
     return viz.layout(_g)
 
 
-@st.cache_data(show_spinner="Đang mô phỏng lan truyền…")
+@st.cache_data(show_spinner="Đang mô phỏng lan truyền…", max_entries=64)
 def spread_means(key, names, k, p, runs, _g):
     means = {SHORT[m][0]: average_spread(_g, ranking(measure(key, m, _g))[:k], p, runs) for m in names}
     means[RANDOM] = random_spread(_g, k, p, runs)
     return means
 
 
-@st.cache_data(show_spinner="Đang thử xoá dần từng người…")
+@st.cache_data(show_spinner="Đang thử xoá dần từng người…", max_entries=8)
 def removal_curves(key, names, _g, shuffles=20):
     n = _g.num_vertices()
     curves = {SHORT[m][0]: largest_component_curve(_g, ranking(measure(key, m, _g))) for m in names}
@@ -544,7 +545,60 @@ def show_rank():
               [[f"<b>{SHORT[name][0]}</b>", rank_badge(ranks[name]), escape(g.name_of[tops[name]]), vn(g.degree(tops[name]))]
                for name in MEASURES])
 
-# ------------------------------------------------------------------ 5. mô phỏng
+# ------------------------------------------------------------------ 5. hồ sơ một người
+@st.fragment
+def show_person():
+    # mang lon: chi xep hang theo Degree va PageRank, giong trang mo phong
+    usable = [m for m in MEASURES if n <= SLOW or m.startswith(("Degree", "PageRank"))]
+    star = g.name_of[max(range(n), key=g.degree)]
+    with card("person_controls"):
+        who = st.selectbox("Chọn một người (gõ tên để tìm)", people, index=people.index(star), key=f"person_{key}")
+    u = g.id_of[who]
+    friends = g.adj[u]
+    members = next(m for m in groups if u in m)
+    number = viz.community_number(comm)[comm[u]]
+    scores = {name: measure(key, name, g) for name in usable}
+    ranks = {name: rank_of(scores[name], u) for name in usable}
+    outside = [v for v in friends if comm[v] != comm[u]]
+
+    m1, m2, m3 = st.columns(3)
+    with m1.container(key="card_kpi_friends"):
+        st.metric(":material/group: Số bạn", vn(len(friends)))
+    with m2.container(key="card_kpi_member"):
+        st.metric(f":material/groups: Cỡ cộng đồng {number}", vn(len(members)))
+    with m3.container(key="card_kpi_outside"):
+        st.metric(":material/share: Ngoài nhóm", f"{vn(len(outside))}/{vn(len(friends))}",
+                  help="Số bạn thuộc cộng đồng khác. Càng nhiều thì càng giống người làm cầu nối")
+
+    left, right = st.columns([3, 4])
+    with left:
+        with card("person_rank", "Thứ hạng trong mạng", f"So với {vn(n)} người, hạng 1 là cao nhất.", icon="leaderboard"):
+            best = min(ranks, key=lambda name: ranks[name])
+            note(f"Xếp cao nhất theo <b>{SHORT[best][0]}</b>: hạng {vn(ranks[best])} trên {vn(n)} người.")
+            table([("Độ đo", ""), ("Hạng", "num"), ("Điểm", "num")],
+                  [[f"<b>{SHORT[name][0]}</b> <span class='mx-sub'>{SHORT[name][1][:-1]}</span>",
+                    f"<b>{vn(ranks[name])}</b>", vn(scores[name][u], 4)] for name in usable])
+    with right:
+        with card("person_friends", "Bạn bè", "Nhiều bạn nhất đứng trước, tối đa 8 người.", icon="group"):
+            shown = sorted(friends, key=lambda v: (-g.degree(v), v))[:8]
+            if shown:
+                table([("Người", ""), ("Số bạn", ""), ("Bạn chung", "num"), ("Cộng đồng", "")],
+                      [[f"<b>{escape(g.name_of[v])}</b>", meter(g.degree(v), g.degree(shown[0]), vn(g.degree(v))),
+                        common_neighbors(g, u, v), tag(v, comm)] for v in shown])
+            else:
+                st.info("Người này chưa có bạn nào trong mạng.")
+    with card("person_net", f"Người {who} và bạn bè trong mạng", "Màu là cộng đồng của từng người bạn; người chưa quen để xám.", icon="hub"):
+        plot(viz.person_figure(g, pos, comm, u, phone=PHONE), "plot_person", network=True)
+    with card("person_suggest", "Có thể sẽ kết bạn với", "Điểm Adamic–Adar cao nhất; xem thêm cách chấm khác ở trang Mô phỏng.", icon="person_add"):
+        found = suggest(g, u, adamic_adar, 5)
+        if found:
+            table([("Hạng", ""), ("Người", ""), ("Điểm", ""), ("Bạn chung", "num"), ("Cộng đồng", "")],
+                  [[rank_badge(i + 1), f"<b>{escape(g.name_of[v])}</b>", meter(x, found[0][1], vn(x, 3)),
+                    common_neighbors(g, u, v), tag(v, comm)] for i, (v, x) in enumerate(found)])
+        else:
+            st.info(f"Không có ai vừa chưa quen người {who} vừa có bạn chung với người này.")
+
+# ------------------------------------------------------------------ 6. mô phỏng
 @st.fragment
 def show_sim():
     # mang lon: bo Closeness va Betweenness de khong phai cho vai phut
@@ -602,7 +656,7 @@ def show_sim():
 # ------------------------------------------------------------------ ghép các trang
 # moi trang la mot fragment: doi lua chon o trang nao thi chi trang do chay lai
 for tab, show in zip(st.tabs([":material/hub: Mạng lưới", ":material/route: Tìm đường nối", ":material/groups: Cộng đồng",
-                              ":material/leaderboard: Xếp hạng ảnh hưởng", ":material/science: Mô phỏng"]),
-                     [show_net, show_path, show_comm, show_rank, show_sim]):
+                              ":material/leaderboard: Xếp hạng ảnh hưởng", ":material/person: Hồ sơ", ":material/science: Mô phỏng"]),
+                     [show_net, show_path, show_comm, show_rank, show_person, show_sim]):
     with tab:
         show()
