@@ -159,7 +159,7 @@ def test_app_person():
     at.selectbox(key="person_karate").select("0").run()
     assert not at.exception, [e.value for e in at.exception]
     kpi = {m.label.split(": ")[-1]: m.value for m in at.main.metric}
-    assert kpi["Số bạn"] == "16" and kpi["Bạn ở cộng đồng khác"] == "6/16"
+    assert kpi["Số bạn"] == "16" and kpi["Ngoài nhóm"] == "6/16" and kpi["Cỡ cộng đồng 2"] == "12"
     notes = " ".join(m.value for m in at.markdown)
     assert "<b>Closeness</b>: hạng 1 trên 34 người" in notes
 

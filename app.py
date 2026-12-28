@@ -565,19 +565,19 @@ def show_person():
     with m1.container(key="card_kpi_friends"):
         st.metric(":material/group: Số bạn", vn(len(friends)))
     with m2.container(key="card_kpi_member"):
-        st.metric(":material/groups: Cộng đồng", f"{number} ({vn(len(members))} người)")
+        st.metric(f":material/groups: Cỡ cộng đồng {number}", vn(len(members)))
     with m3.container(key="card_kpi_outside"):
-        st.metric(":material/share: Bạn ở cộng đồng khác", f"{vn(len(outside))}/{vn(len(friends))}",
-                  help="Càng nhiều bạn ở cộng đồng khác thì càng giống người làm cầu nối")
+        st.metric(":material/share: Ngoài nhóm", f"{vn(len(outside))}/{vn(len(friends))}",
+                  help="Số bạn thuộc cộng đồng khác. Càng nhiều thì càng giống người làm cầu nối")
 
     left, right = st.columns([3, 4])
     with left:
         with card("person_rank", "Thứ hạng trong mạng", f"So với {vn(n)} người, hạng 1 là cao nhất.", icon="leaderboard"):
             best = min(ranks, key=lambda name: ranks[name])
             note(f"Xếp cao nhất theo <b>{SHORT[best][0]}</b>: hạng {vn(ranks[best])} trên {vn(n)} người.")
-            table([("Độ đo", ""), ("Điểm", "num"), ("Hạng", "num")],
+            table([("Độ đo", ""), ("Hạng", "num"), ("Điểm", "num")],
                   [[f"<b>{SHORT[name][0]}</b> <span class='mx-sub'>{SHORT[name][1][:-1]}</span>",
-                    vn(scores[name][u], 4), f"<b>{vn(ranks[name])}</b>/{vn(n)}"] for name in usable])
+                    f"<b>{vn(ranks[name])}</b>", vn(scores[name][u], 4)] for name in usable])
     with right:
         with card("person_friends", "Bạn bè", "Nhiều bạn nhất đứng trước, tối đa 8 người.", icon="group"):
             shown = sorted(friends, key=lambda v: (-g.degree(v), v))[:8]
