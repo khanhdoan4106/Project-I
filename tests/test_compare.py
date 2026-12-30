@@ -1,10 +1,11 @@
 import random
 from pathlib import Path
 
+import pytest
 from scipy.stats import spearmanr
 
 from sna.centrality import degree_centrality
-from sna.compare import overlap, rank_of, ranking, ranks, spearman, top_k
+from sna.compare import as_groups, group_match, overlap, rank_of, ranking, ranks, spearman, top_k
 from sna.io import load_graph
 from sna.pagerank import pagerank
 
@@ -48,3 +49,12 @@ def test_karate_degree_vs_pagerank():
     deg, pr = degree_centrality(g), pagerank(g)
     assert overlap(deg, pr, 5) == 1.0          # cung top 5
     assert spearman(deg, pr) > 0.8
+
+
+def test_group_match():
+    real = [{0, 1, 2}, {3, 4, 5}]
+    assert group_match(set(map(frozenset, real)), as_groups([7, 7, 7, 2, 2, 2])) == {"f1_there": 1, "f1_back": 1, "f1": 1}
+    # gop het lam mot nhom: moi chieu duoc 2 * 3 / (3 + 6)
+    assert group_match(real, [range(6)])["f1"] == pytest.approx(2 / 3)
+    # nhom that thu hai khong ai tim ra tinh 0; nhom toan nguoi khong co nhan va nhom duoi 3 nguoi thi bo qua
+    assert group_match(real, [{0, 1, 2}, {6, 7, 8}, {3, 4}]) == {"f1_there": 0.5, "f1_back": 1, "f1": 0.75}

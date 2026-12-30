@@ -1,7 +1,8 @@
 """Dự đoán cặp người sẽ kết bạn dựa trên bạn chung."""
 
 import heapq
-from math import log
+from collections import Counter
+from math import log, sqrt
 
 from .graph import Graph
 
@@ -57,6 +58,29 @@ def suggest_walk(g, u, k=10, steps=3):
     """Giống suggest nhưng chấm điểm bằng đi ngẫu nhiên."""
     scored = [(v, x) for v, x in walk_scores(g, u, steps).items() if v != u and v not in g.adj[u]]
     return sorted(scored, key=lambda x: (-x[1], x[0]))[:k]
+
+
+def pixie_scores(friends, u, rnd, steps=10000, reset=0.5):
+    """Chấm điểm theo Pixie của Pinterest: đi ngẫu nhiên từ từng người bạn của u, tổng số bước cố định.
+
+    friends[u] là danh sách bạn của u. Bạn quen rộng được chia nhiều bước hơn. Người được ghé từ nhiều người bạn
+    khác nhau thì cộng thêm điểm: (tổng căn bậc hai số lần ghé)^2. Vì số bước cố định nên người đông bạn cũng không lâu hơn.
+    """
+    top = max((len(friends[q]) for q in friends[u]), default=0)
+    share = {q: len(friends[q]) * (top - log(len(friends[q]))) for q in friends[u]}
+    total = sum(share.values())
+    score = {}
+    for q in friends[u]:
+        count = Counter()
+        x = q
+        for _ in range(max(1, round(steps * share[q] / total)) if total else 1):
+            if rnd.random() < reset:
+                x = q
+            x = friends[x][int(rnd.random() * len(friends[x]))]
+            count[x] += 1
+        for v, c in count.items():
+            score[v] = score.get(v, 0.0) + sqrt(c)
+    return {v: s * s for v, s in score.items()}
 
 
 def top_pairs(g, score, k):
