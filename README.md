@@ -11,7 +11,7 @@ src/sna/     mã nguồn các thuật toán
 app.py       giao diện web (Streamlit)
 web/         phần vẽ hình, giải thích số liệu và nhận xét so sánh cho giao diện web
 tests/       các file test chạy bằng pytest
-scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo, thực nghiệm mở rộng, thử trên mạng lớn, so sánh thuật toán)
+scripts/     script phụ trợ (tải dữ liệu, đo thời gian, so sánh độ đo, thực nghiệm mở rộng, thử trên mạng lớn, so sánh thuật toán, so với thuật toán của mạng xã hội lớn)
 docs/        kết quả thực nghiệm
 data/        dữ liệu (dữ liệu thô để trong data/raw/, không đẩy lên repo)
 ```
@@ -43,4 +43,4 @@ Sau khi cài thư viện, chạy trong thư mục repo:
 streamlit run app.py
 ```
 
-Trình duyệt sẽ mở trang web gồm 7 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo, hồ sơ một người (thứ hạng, bạn bè, gợi ý kết bạn), mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền của mạng), so sánh các thuật toán (mỗi cách mạnh, yếu ở đâu và hợp khi nào). Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình (mỗi dòng là hai người, cách nhau bằng dấu cách, dấu phẩy hoặc dấu chấm phẩy).
+Trình duyệt sẽ mở trang web gồm 7 phần: xem mạng lưới, tìm đường nối hai người, các cộng đồng do Louvain tìm ra, xếp hạng và so sánh các độ đo, hồ sơ một người (thứ hạng, bạn bè, gợi ý kết bạn), mô phỏng (lan truyền tin, gợi ý kết bạn, độ bền của mạng), so sánh các thuật toán (mỗi cách mạnh, yếu ở đâu và hợp khi nào, so với cách X, Pinterest, Facebook công bố). Có thể chọn mạng Karate Club, mạng Facebook (chọn số người muốn xem) hoặc tải lên tệp danh sách cạnh của mình (mỗi dòng là hai người, cách nhau bằng dấu cách, dấu phẩy hoặc dấu chấm phẩy).

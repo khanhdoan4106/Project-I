@@ -8,7 +8,7 @@ import pytest
 
 from sna.io import load_graph
 from sna.stats import summary
-from web import compare, overview, viz
+from web import compare, compare_apps, overview, viz
 
 ROOT = Path(__file__).resolve().parent.parent
 apptest = pytest.importorskip("streamlit.testing.v1")
@@ -174,7 +174,7 @@ def test_person_figure():
 def test_app_compare_topics():
     at = new_app().run()
     seen = {"Tìm cộng đồng": "Khi các nhóm lẫn vào nhau", "Đo ảnh hưởng": "Độ đo nào dễ bị bạn ảo đánh lừa?",
-            "Gợi ý kết bạn": "Gợi ý 10 người thì trúng bao nhiêu?", "Với mạng xã hội lớn": "So với X, Facebook, Snapchat"}
+            "Gợi ý kết bạn": "Gợi ý 10 người thì trúng bao nhiêu?", "Với mạng xã hội lớn": "Ai sẽ được đăng lại nhiều?"}
     for topic, title in seen.items():
         at.button_group(key="cmp_topic").set_value(topic).run()
         assert not at.exception, [e.value for e in at.exception]
@@ -189,6 +189,25 @@ def test_compare_notes_match_data():
     assert compare.at(d["blur"], 0.5)["Louvain"]["f1"] > 0.9 > 0.5 > compare.at(d["blur"], 0.5)["Lan truyền nhãn"]["f1"]
     for name in ("Facebook", "ego-Twitter", "com-DBLP"):
         few = compare.link(d, name, True)["hits"]
-        assert max(few, key=few.get) == compare.WALK and min(few, key=few.get) == compare.POPULAR
+        assert min(few, key=few.get) == compare.POPULAR
+        # di ngau nhien chi hon ro o ego-Twitter
+        assert (few[compare.WALK] - few[compare.AA] > 0.05) == (name == "ego-Twitter")
     five = d["fakes"][1]
     assert five["count"] == 5 and five["Betweenness"] < five["PageRank"] < five["Closeness"] < five["Degree"]
+
+
+def test_compare_apps_notes_match_data():
+    d = compare_apps.load()
+    a = compare_apps
+    for net in ("com-DBLP", "com-Youtube"):
+        f1 = {m: a.comm(d, net, m)["f1"] for m in (a.LOUVAIN, a.LABELS, a.SIM)}
+        assert f1[a.SIM] > f1[a.LABELS] > f1[a.LOUVAIN]
+    first, second = a.day(d, 4), a.day(d, 5)
+    others = (a.MET, a.PR_FOLLOW, a.PR_X)
+    assert first[a.FOLLOWERS]["100"] > max(first[m]["100"] for m in others)
+    assert second[a.MET]["100"] > second[a.FOLLOWERS]["100"] > second[a.PR_X]["100"] > second[a.PR_FOLLOW]["100"]
+    hits = {m: x["hit"] for m, x in d["follow"]["all"].items()}
+    assert max(hits, key=hits.get) == a.AA and hits[a.WTF] < hits[a.MCM]
+    assert d["friend"]["all"][a.PIXIE]["ms_max"] < d["friend"]["all"][a.WALK]["ms_max"] / 5
+    assert all(abs(r["sketch"] / r["bfs"] - 1) < 0.1 for r in d["distance"])
+    assert open(ROOT / "docs" / "so-sanh-app-lon.md", encoding="utf-8").read() == a.document(d)

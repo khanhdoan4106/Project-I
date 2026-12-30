@@ -443,15 +443,15 @@ def lines_figure(xs, series, x_title, y_title, unit="", percent=False, reverse=F
     return fig
 
 
-def hits_figure(everyone, few):
-    """Tỉ lệ gợi ý trúng của từng cách, tách mọi người và người ít bạn; cách tốt nhất nằm trên cùng."""
+def hits_figure(everyone, few, labels=("Mọi người", "Người ít bạn"), longest=100, digits=0):
+    """Tỉ lệ của từng cách ở hai trường hợp, mặc định là gợi ý trúng với mọi người và người ít bạn; cách tốt nhất nằm trên cùng."""
     names = sorted(everyone, key=lambda k: everyone[k])
     fig = go.Figure()
-    for label, values, color in (("Người ít bạn", few, "#98a4ea"), ("Mọi người", everyone, "#26357f")):
+    for label, values, color in ((labels[1], few, "#98a4ea"), (labels[0], everyone, "#26357f")):
         fig.add_trace(go.Bar(x=[100 * values[k] for k in names], y=names, orientation="h", name=label, marker_color=color,
-                             text=[f"{100 * values[k]:.0f}%" for k in names],
+                             text=[f"{100 * values[k]:.{digits}f}%".replace(".", ",") for k in names],
                              hovertemplate="<b>%{y}</b><br>" + label + ": %{x:.1f}%<extra></extra>"))
-    _rows(fig, len(names), 100, row=58)
+    _rows(fig, len(names), longest, row=58)
     fig.update_traces(width=0.36)
     fig.update_layout(barmode="group", bargap=0.25, showlegend=True, height=58 * len(names) + 60,
                       legend=dict(orientation="h", yanchor="bottom", y=1.02, x=0, traceorder="reversed"))

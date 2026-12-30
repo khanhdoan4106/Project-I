@@ -26,8 +26,8 @@ Thời gian (giây), chạy lần lượt từng thuật toán. Cột Closeness 
 
 | Mạng | Đọc tệp | TPLT | PageRank | Louvain | Closeness | Betweenness | Closeness đầy đủ | Betweenness đầy đủ |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
-| ego-Twitter | 5,0 | 0,2 | 1,5 | 8,0 | 63 | 195 | 7 giờ | 22 giờ |
-| com-DBLP | 2,9 | 0,3 | 1,3 | 21,8 | 143 | 525 | 63 giờ | 231 giờ |
+| ego-Twitter | 3,3 | 0,2 | 11,9 | 5,9 | 41 | 117 | 5 giờ | 13 giờ |
+| com-DBLP | 2,1 | 0,3 | 23,2 | 15,0 | 73 | 286 | 32 giờ | 126 giờ |
 
 Không có kết quả chính xác để so, nên so hai lần lấy mẫu độc lập (200 đỉnh mỗi lần): càng giống nhau thì ước lượng càng ổn định.
 
@@ -42,20 +42,20 @@ Hạng của người nhiều bạn nhất ở ba độ đo kia, và tỉ lệ t
 
 | Mạng | Số bạn | Hạng Clo. | Hạng Bet. | Hạng PR | Trùng Clo. | Trùng Bet. | Trùng PR |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| ego-Twitter | 3.383 | 2 | 2 | 1 | 42% | 66% | 80% |
-| com-DBLP | 343 | 6 | 6 | 20 | 40% | 42% | 64% |
+| ego-Twitter | 3.383 | 2 | 2 | 1 | 42% | 66% | 84% |
+| com-DBLP | 343 | 6 | 6 | 11 | 40% | 42% | 70% |
 
 ## 4. Hạn chế đo được
 
 ### Mỗi người chỉ thuộc một cộng đồng
 
 - com-DBLP có 13.477 cộng đồng thật, cỡ trung vị 8 người. Trong 260.998 người có nhãn, 110.806 người (42,5%) thuộc từ hai cộng đồng trở lên.
-- Louvain chỉ tìm ra 530 nhóm. F1 trung bình với nhóm khớp nhất là 0,023; xáo trộn nhãn ngẫu nhiên thì được 0,013.
+- Louvain chỉ tìm ra 530 nhóm. Độ khớp nhóm thật (F1 trung bình hai chiều) là 0,171; xáo trộn nhãn ngẫu nhiên thì được 0,047.
 
 ### Bỏ qua hướng theo dõi
 
 - Trên ego-Twitter, 68,3% số quan hệ chỉ có một chiều.
-- PageRank vô hướng so với có hướng: ρ = 0,785, trùng top 50 là 78%.
+- PageRank vô hướng so với có hướng: ρ = 0,780, trùng top 50 là 68%.
 
 ### Chỉ gợi ý được người có bạn chung
 

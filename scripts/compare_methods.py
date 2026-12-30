@@ -19,19 +19,20 @@ import time
 from collections import Counter
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
+from statistics import median
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path[:0] = [str(ROOT / "src"), str(ROOT)]
 
 from sna.centrality import betweenness_centrality, closeness_centrality, degree_centrality  # noqa: E402
-from sna.compare import rank_of  # noqa: E402
+from sna.compare import as_groups, group_match, rank_of  # noqa: E402
 from sna.graph import Graph  # noqa: E402
 from sna.io import load_graph, read_edges  # noqa: E402
 from sna.labelprop import label_propagation  # noqa: E402
 from sna.linkpred import adamic_adar, common_neighbors, hide_edges, jaccard, suggest, suggest_walk  # noqa: E402
 from sna.louvain import louvain, modularity  # noqa: E402
 from sna.pagerank import pagerank  # noqa: E402
-from web import compare  # noqa: E402
+from web import compare, compare_apps  # noqa: E402
 
 DATA = ROOT / "data"
 RAW = DATA / "raw"
@@ -45,7 +46,8 @@ NETS = {
 }
 LINK_NETS = ["Facebook", "ego-Twitter", "com-DBLP"]      # Karate qua nho de giau canh
 SEEDS = 3                                    # lan truyen nhan phu thuoc ngau nhien nen lay trung binh
-PEOPLE = 300                                 # so nguoi duoc goi y thu
+PEOPLE = 300                                 # so nguoi duoc goi y thu moi lan giau canh
+LINK_SEEDS = (0, 1, 2)
 TOP = 10
 FEW = 5                                      # "it ban" la con toi da 5 ban
 
@@ -64,15 +66,13 @@ def real_groups(name, g):
         return list(groups.values())
     if name == "com-DBLP":
         with open(RAW / "com-dblp.all.cmty.txt", encoding="utf-8") as f:
-            return [[g.id_of[x] for x in line.split()] for line in f]
+            groups = [[g.id_of[x] for x in line.split()] for line in f]
+        return list({frozenset(r): r for r in groups}.values())        # tep co vai chuc nhom trung nhau
     return None
 
 
-def best_f1(real, comm):
-    # moi nhom that lay cong dong khop nhat; F1 = 2 * so nguoi chung / tong kich thuoc hai nhom
-    sizes = Counter(comm)
-    return sum(max(2 * both / (len(members) + sizes[c]) for c, both in Counter(comm[u] for u in members).items())
-               for members in real) / len(real)
+def f1(real, comm):
+    return group_match(real, as_groups(comm))["f1"]
 
 
 def community_trial(name, method, seed):
@@ -85,13 +85,13 @@ def community_trial(name, method, seed):
     # moc so sanh: giu nguyen co cac nhom nhung xao tron nguoi; nhom cang nho thi F1 ngau nhien cang cao
     mixed = random.Random(seed).sample(comm, len(comm))
     return {"n": g.num_vertices(), "m": g.num_edges(), "groups": len(sizes), "largest": max(sizes.values()),
-            "q": modularity(g, comm), "f1": best_f1(real, comm) if real else None,
-            "f1_random": best_f1(real, mixed) if real else None, "seconds": seconds}
+            "q": modularity(g, comm), "f1": f1(real, comm) if real else None,
+            "f1_random": f1(real, mixed) if real else None, "seconds": seconds}
 
 
-def link_trial(name, few):
+def link_trial(name, few, seed):
     """Giấu 10% cạnh, gợi ý 10 người cho từng người thử, đếm số bạn bị giấu tìm lại được."""
-    rnd = random.Random(0)
+    rnd = random.Random(seed)
     rest, hidden = hide_edges(load_graph(NETS[name]), 0.1, rnd)
     lost = {}
     for u, v in hidden:
@@ -130,6 +130,7 @@ BLUR = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7]   # ti le quan he noi ngau nhien
 CLIQUES = [5, 10, 20, 40, 80, 160, 320]      # so nhom nho
 FAKES = [0, 5, 10, 20, 50]                   # so ban ao
 TRIALS = 10
+ORDINARY = 60                                # so nguoi duoc them ban ao
 
 
 def blurred(mix, rnd, groups=10, size=50, degree=16):
@@ -164,7 +165,7 @@ def controlled_trial(kind, x, seed):
     truth = [i for i, members in enumerate(real) for _ in members]
     out = {"truth_q": modularity(g, truth)}
     for method, comm in (("Louvain", louvain(g)), ("Lan truyền nhãn", label_propagation(g, rnd))):
-        out[method] = {"f1": best_f1(real, comm), "groups": len(set(comm)), "q": modularity(g, comm)}
+        out[method] = {"f1": f1(real, comm), "groups": len(set(comm)), "q": modularity(g, comm)}
     return out
 
 
@@ -172,6 +173,14 @@ def average(runs):
     if isinstance(runs[0], dict):
         return {k: average([r[k] for r in runs]) for k in runs[0]}
     return sum(runs) / len(runs)
+
+
+def merge(runs):
+    """Gộp các lần giấu cạnh: số đếm thì cộng, tỉ lệ thì lấy trung bình."""
+    out = average(runs)
+    for k in ("people", "only_walk", "only_aa", "far", "far_right"):
+        out[k] = sum(r[k] for r in runs)
+    return out
 
 
 def fake_trial(u):
@@ -217,14 +226,14 @@ def seed_groups():
 
 def measure_all():
     with ProcessPoolExecutor(4) as pool:
-        links = {(name, few): pool.submit(link_trial, name, few) for name in LINK_NETS for few in (False, True)}
+        links = {(name, few): [pool.submit(link_trial, name, few, seed) for seed in LINK_SEEDS] for name in LINK_NETS for few in (False, True)}
         comms = {(name, method, seed): pool.submit(community_trial, name, method, seed)
                  for name in NETS for method in ("Louvain", "Lan truyền nhãn")
                  for seed in range(1 if method == "Louvain" else SEEDS)}
         control = {(kind, x): [pool.submit(controlled_trial, kind, x, seed) for seed in range(TRIALS)]
                    for kind, xs in (("blur", BLUR), ("ring", CLIQUES)) for x in xs}
-        fakes = [f.result() for f in [pool.submit(fake_trial, u) for u in ordinary_people(20)]]
-        out = {"communities": [], "links": [{"net": name, "few": few, **job.result()} for (name, few), job in links.items()]}
+        fakes = [f.result() for f in [pool.submit(fake_trial, u) for u in ordinary_people(ORDINARY)]]
+        out = {"communities": [], "links": [{"net": name, "few": few, **merge([job.result() for job in jobs])} for (name, few), jobs in links.items()]}
         for name in NETS:
             for method in ("Louvain", "Lan truyền nhãn"):
                 runs = [job.result() for (a, b, _), job in comms.items() if (a, b) == (name, method)]
@@ -233,8 +242,8 @@ def measure_all():
         for kind in ("blur", "ring"):
             out[kind] = [{"x": x, **average([job.result() for job in jobs])} for (k, x), jobs in control.items() if k == kind]
     out["seeds"] = seed_groups()
-    # trung vi hang cua 20 nguoi
-    out["fakes"] = [{"count": count, **{m: sorted(run[i][j] for run in fakes)[len(fakes) // 2]
+    # hang trung vi
+    out["fakes"] = [{"count": count, **{m: median(run[i][j] for run in fakes)
                                         for j, m in enumerate(("Degree", "Closeness", "Betweenness", "PageRank"))}}
                     for i, count in enumerate(FAKES)]
     return out
@@ -251,9 +260,9 @@ def write_doc(d):
     text = compare.community_notes(d)
     lines = ["# So sánh các thuật toán", "",
              "Tạo lại bằng `python scripts/compare_methods.py` (xem các bước ở đầu tệp đó). Số liệu gốc nằm ở `data/so-sanh.json`.", "",
-             "## 1. Chọn thuật toán nào?", "", *table(compare.CHOICES_HEAD, compare.choices(d)),
+             "## 1. Chọn thuật toán nào?", "", *table(compare.CHOICES_HEAD, compare.choices(d) + compare_apps.choices(compare_apps.load())),
              "## 2. Tìm cộng đồng", "",
-             "Độ khớp nhóm thật (F1): ghép mỗi nhóm thật với cộng đồng khớp nhất rồi lấy trung bình, 1 là khớp hoàn toàn.", "",
+             compare.F1_NOTE, "",
              "### Khi các nhóm lẫn vào nhau", "",
              f"Mạng tự tạo gồm 10 nhóm, mỗi nhóm 50 người, trung bình {TRIALS} lần. Cột đầu là tỉ lệ quan hệ nối ngẫu nhiên.", "",
              *table(["Nối ngẫu nhiên", *both], [[pct(r["x"]), *(vn(r[m]["f1"], 3) for m in both)] for r in d["blur"]]),
@@ -272,13 +281,13 @@ def write_doc(d):
              text["real"], "", *verdict(compare.COMMUNITY_METHODS, compare.COMMUNITY_LESSONS)]
     text = compare.influence_notes(d)
     lines += ["## 3. Đo ảnh hưởng", "", "### Thử đánh lừa bằng bạn ảo", "",
-              "Lấy 20 người có số bạn ở khoảng giữa trong mạng Facebook 500 người, thêm bạn ảo cho từng người rồi xem hạng ở giữa (trung vị).", "",
-              *table(["Số bạn ảo", *compare.MEASURES], [[r["count"], *(r[m] for m in compare.MEASURES)] for r in d["fakes"]]),
+              f"Lấy {ORDINARY} người có số bạn ở khoảng giữa trong mạng Facebook 500 người, thêm bạn ảo cho từng người rồi xem hạng ở giữa (trung vị).", "",
+              *table(["Số bạn ảo", *compare.MEASURES], [[r["count"], *(vn(r[m]) for m in compare.MEASURES)] for r in d["fakes"]]),
               text["fakes"], "", "### Mỗi việc hợp với một độ đo", "",
               *table(compare.INFLUENCE_HEAD, compare.INFLUENCE_RESULTS), compare.INFLUENCE_CAPTION, "", text["seeds"], "",
               *verdict(compare.INFLUENCE_METHODS, compare.INFLUENCE_LESSONS),
               "## 4. Gợi ý kết bạn", "",
-              f"Giấu 10% số quan hệ rồi gợi ý {TOP} người cho mỗi người thử. Trúng là có ít nhất một người bạn bị giấu nằm trong {TOP} gợi ý.", ""]
+              f"Giấu 10% số quan hệ rồi gợi ý {TOP} người cho mỗi người thử, làm {len(LINK_SEEDS)} lần rồi gộp lại. Trúng là có ít nhất một người bạn bị giấu nằm trong {TOP} gợi ý.", ""]
     for few, title in ((False, "Mọi người"), (True, f"Người còn tối đa {FEW} bạn")):
         part = [r for r in d["links"] if r["few"] == few]
         lines += [f"{title}:", "", *table(["Cách gợi ý", *(f"{r['net']} ({r['people']} người)" for r in part)],
@@ -292,7 +301,7 @@ def write_doc(d):
                         ["Mili giây cho mỗi người", *(f"{vn(r['ms'][compare.WALK], 1)} so với {vn(r['ms'][compare.AA], 1)}" for r in part)]])
     lines += [*verdict(compare.LINK_METHODS, compare.LINK_LESSONS),
               "## 5. So với mạng xã hội lớn", "", *table(compare.REAL_HEAD, compare.REAL),
-              compare.REAL_NOTE + " Nguồn và chi tiết: [so-sanh-he-thong-thuc-te.md](so-sanh-he-thong-thuc-te.md).", ""]
+              compare.REAL_NOTE + " Nguồn và chi tiết: [so-sanh-he-thong-thuc-te.md](so-sanh-he-thong-thuc-te.md). Kết quả chạy thử các thuật toán đó: [so-sanh-app-lon.md](so-sanh-app-lon.md).", ""]
     body = "\n".join(lines).rstrip() + "\n"
     OUT.write_text(body.replace("<b>", "**").replace("</b>", "**"), encoding="utf-8", newline="\n")
 

@@ -1,6 +1,6 @@
 # So sánh với các hệ thống thực tế
 
-Phần này so cách làm của dự án với những gì X, Facebook và Snapchat đã công bố. Đây là so sánh về **cách thiết kế**, không phải đo hiệu quả trực tiếp: các công ty không công bố dữ liệu nội bộ và kết quả đo. Họ dự đoán người dùng sẽ tương tác với ai, với bài viết nào; dự án này phân tích cấu trúc của mạng. Số liệu của dự án lấy từ [mang-lon.md](mang-lon.md) và [mo-rong.md](mo-rong.md).
+Phần này so cách làm của dự án với những gì X, Facebook và Snapchat đã công bố. Đây là so sánh về **cách thiết kế**, không phải đo hiệu quả trực tiếp: các công ty không công bố dữ liệu nội bộ và kết quả đo. Họ dự đoán người dùng sẽ tương tác với ai, với bài viết nào; dự án này phân tích cấu trúc của mạng. Số liệu của dự án lấy từ [mang-lon.md](mang-lon.md) và [mo-rong.md](mo-rong.md). Phần chạy thử các thuật toán của họ trên cùng dữ liệu nằm ở [so-sanh-app-lon.md](so-sanh-app-lon.md).
 
 ## 1. Tóm tắt
 
@@ -10,15 +10,15 @@ Phần này so cách làm của dự án với những gì X, Facebook và Snapc
 | Người ảnh hưởng | PageRank vô hướng, cạnh như nhau | X: PageRank trên quan hệ theo dõi và tương tác (`user-cred-v2`) [2]; bản cũ là TweepCred [3] | X xét hướng theo dõi và mức tương tác, bản cũ còn xét tuổi tài khoản và tỉ lệ đang theo dõi / người theo dõi |
 | Gợi ý kết bạn | Bạn chung, Jaccard, Adamic–Adar | Facebook: lấy bạn của bạn và người cùng nhóm, rồi dùng mô hình AI xếp hạng [4] | Facebook cũng dùng tỉ lệ bạn chung, nhưng thêm nhiều tín hiệu khác như mức hoạt động, danh bạ, lịch sử lời mời |
 | | | Snapchat: mạng nơ-ron đồ thị [5] | Tìm người có vectơ đặc trưng gần nhau, không cần có bạn chung |
-| Quy mô | 317.080 người, 1,05 triệu quan hệ, một máy | Snapchat: khoảng 900 triệu đỉnh, 16,8 tỉ cạnh, mỗi lượt chạy khoảng 12 giờ [5] | Họ chạy phân tán trên nhiều máy |
+| Quy mô | 1.134.890 người, 2,99 triệu quan hệ, một máy | Snapchat: khoảng 900 triệu đỉnh, 16,8 tỉ cạnh, mỗi lượt chạy khoảng 12 giờ [5] | Họ chạy phân tán trên nhiều máy |
 
 ## 2. Hạn chế của dự án, có số liệu
 
 1. **Mỗi người chỉ thuộc một cộng đồng.** Trên com-DBLP, 42,5% số người có nhãn thuộc từ hai cộng đồng trở lên, Louvain không biểu diễn được điều này.
-2. **Louvain gộp nhóm quá lớn.** com-DBLP có 13.477 cộng đồng thật, một nửa có không quá 8 người, còn Louvain chỉ tìm ra 530 nhóm. F1 trung bình chỉ 0,023 (nhãn ngẫu nhiên 0,013), dù modularity tới 0,809. Vậy modularity cao không có nghĩa là tìm đúng các nhóm nhỏ.
-3. **Bỏ qua hướng theo dõi.** Trên ego-Twitter, 68,3% quan hệ chỉ có một chiều. PageRank vô hướng và có hướng tương quan ρ = 0,785, trùng 78% ở top 50: nhóm đứng đầu khá giống nhau nhưng không thay thế được cho nhau.
+2. **Louvain gộp nhóm quá lớn.** com-DBLP có 13.477 cộng đồng thật, một nửa có không quá 8 người, còn Louvain chỉ tìm ra 530 nhóm. Độ khớp nhóm thật (F1 trung bình hai chiều) chỉ 0,171 (nhãn ngẫu nhiên 0,047), dù modularity tới 0,809. Vậy modularity cao không có nghĩa là tìm đúng các nhóm nhỏ.
+3. **Bỏ qua hướng theo dõi.** Trên ego-Twitter, 68,3% quan hệ chỉ có một chiều. PageRank vô hướng và có hướng tương quan ρ = 0,780 nhưng chỉ trùng 68% ở top 50, nên không thay thế được cho nhau.
 4. **Chỉ gợi ý được người có bạn chung.** Người không có bạn thì không gợi ý được ai. Với người có từ 0 tới 5 bạn, 12–16% số bạn bị giấu không còn bạn chung nào nên chắc chắn bị bỏ sót; với người trên 20 bạn ở Facebook và ego-Twitter, tỉ lệ này dưới 1%.
-5. **Closeness và Betweenness chậm.** Chạy đủ trên com-DBLP mất khoảng 63 giờ với Closeness và 231 giờ với Betweenness. Lấy mẫu 200 đỉnh chỉ mất chưa tới 10 phút, đổi lại kết quả chỉ gần đúng: hai lần lấy mẫu Betweenness trên com-DBLP mới trùng 52% ở top 50.
+5. **Closeness và Betweenness chậm.** Chạy đủ trên com-DBLP ước tính mất trên 30 giờ với Closeness và trên 120 giờ với Betweenness. Lấy mẫu 200 đỉnh chỉ mất chưa tới 10 phút, đổi lại kết quả chỉ gần đúng: hai lần lấy mẫu Betweenness trên com-DBLP mới trùng 52% ở top 50.
 
 ## 3. Điểm mạnh
 

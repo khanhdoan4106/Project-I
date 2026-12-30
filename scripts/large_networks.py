@@ -21,11 +21,11 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
 from sna.centrality import approx_betweenness, approx_closeness, degree_centrality  # noqa: E402
-from sna.compare import overlap, rank_of, ranking, spearman  # noqa: E402
+from sna.compare import as_groups, group_match, overlap, rank_of, ranking, spearman  # noqa: E402
 from sna.io import load_graph, read_edges  # noqa: E402
 from sna.linkpred import hide_edges  # noqa: E402
 from sna.louvain import louvain, modularity  # noqa: E402
-from sna.pagerank import pagerank  # noqa: E402
+from sna.pagerank import directed_pagerank, pagerank  # noqa: E402
 from sna.traversal import connected_components  # noqa: E402
 
 RAW = ROOT / "data" / "raw"
@@ -37,6 +37,7 @@ WORKERS = 4                                  # moi tien trinh giu mot ban do thi
 SAMPLES = [50, 100, 200, 500]                # so dinh mau thu tren Facebook
 SEEDS = 5
 K = 200                                      # so dinh mau tren mang lon
+TOL = 1e-6                                   # tong sai lech cho phep cua PageRank
 TIMED = 10                                   # so dinh mau khi do thoi gian
 FRIENDS = [(0, 5), (6, 20), (21, 100), (101, 10**9)]
 
@@ -84,6 +85,11 @@ def sampling_section(trials):
 
 
 # ---------------------------------------------------------------- 2. mang lon
+def accurate_pagerank(g):
+    # pagerank dung khi sai lech duoi n * tol (nhu NetworkX), mang lon thi n * tol qua long nen phai chia cho n
+    return pagerank(g, tol=TOL / g.num_vertices(), max_iter=300)
+
+
 def basics(path):
     tracemalloc.start()
     g = load_graph(path)
@@ -91,7 +97,7 @@ def basics(path):
     tracemalloc.stop()
     _, t_load = timed(load_graph, path)
     (_, parts), t_cc = timed(connected_components, g)
-    pr, t_pr = timed(pagerank, g)
+    pr, t_pr = timed(accurate_pagerank, g)
     comm, t_lv = timed(louvain, g)
     few = random.Random(0).sample(range(g.num_vertices()), TIMED)
     per_source = [timed(f, g, few)[1] / TIMED for f in (approx_closeness, approx_betweenness)]
@@ -154,42 +160,16 @@ def labels_section(net):
     joined = Counter(u for members in real for u in members)
     shuffled = comm[:]
     random.Random(0).shuffle(shuffled)
-
-    def best_f1(labels):
-        # moi cong dong that lay nhom khop nhat; F1 = 2 * so nguoi chung / tong kich thuoc hai nhom
-        sizes = Counter(labels)
-        return sum(max(2 * both / (len(members) + sizes[c]) for c, both in Counter(labels[u] for u in members).items())
-                   for members in real) / len(real)
-
+    distinct = {frozenset(r) for r in real}                       # tep co vai chuc nhom trung nhau
+    f1, f1_random = (group_match(distinct, as_groups(labels))["f1"] for labels in (comm, shuffled))
     real_sizes = sorted(map(len, real))
     many = sum(x > 1 for x in joined.values())
     return ["### Mỗi người chỉ thuộc một cộng đồng", "",
             f"- com-DBLP có {num(len(real))} cộng đồng thật, cỡ trung vị {real_sizes[len(real) // 2]} người. "
             f"Trong {num(len(joined))} người có nhãn, {num(many)} người ({num(100 * many / len(joined), 1)}%) "
             "thuộc từ hai cộng đồng trở lên.",
-            f"- Louvain chỉ tìm ra {num(len(set(comm)))} nhóm. F1 trung bình với nhóm khớp nhất là {num(best_f1(comm), 3)}; "
-            f"xáo trộn nhãn ngẫu nhiên thì được {num(best_f1(shuffled), 3)}.", ""]
-
-
-def directed_pagerank(follows, n, alpha=0.85, tol=1e-6):
-    # nhu sna.pagerank nhung diem chi truyen tu nguoi theo doi sang nguoi duoc theo doi
-    x = [1 / n] * n
-    while True:
-        new = [0.0] * n
-        lost = 0.0
-        for u in range(n):
-            if not follows[u]:
-                lost += x[u]
-                continue
-            share = alpha * x[u] / len(follows[u])
-            for v in follows[u]:
-                new[v] += share
-        base = (1 - alpha + alpha * lost) / n
-        new = [p + base for p in new]
-        err = sum(abs(a - b) for a, b in zip(new, x))
-        x = new
-        if err < n * tol:
-            return x
+            f"- Louvain chỉ tìm ra {num(len(set(comm)))} nhóm. Độ khớp nhóm thật (F1 trung bình hai chiều) là {num(f1, 3)}; "
+            f"xáo trộn nhãn ngẫu nhiên thì được {num(f1_random, 3)}.", ""]
 
 
 def direction_section(net):
@@ -199,7 +179,7 @@ def direction_section(net):
         if a != b:
             follows[g.id_of[a]].add(g.id_of[b])
     one_way = sum(u not in follows[v] for u in range(n) for v in follows[u])
-    pr = directed_pagerank(follows, n)
+    pr = directed_pagerank([sorted(s) for s in follows], tol=TOL)
     return ["### Bỏ qua hướng theo dõi", "",
             f"- Trên ego-Twitter, {num(100 * one_way / g.num_edges(), 1)}% số quan hệ chỉ có một chiều.",
             f"- PageRank vô hướng so với có hướng: ρ = {num(spearman(net['pr'], pr), 3)}, "

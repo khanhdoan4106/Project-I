@@ -23,14 +23,16 @@ Script tải file nén về `data/raw/` (đã có thì không tải lại, thêm
 
 ## Mạng lớn (không có trong repo)
 
-Dùng cho `scripts/large_networks.py` và `scripts/compare_methods.py`, tải về `data/raw/` bằng `python scripts/download_large.py` (khoảng 15 MB):
+Dùng cho `scripts/large_networks.py`, `scripts/compare_methods.py` và `scripts/compare_apps.py`, tải về `data/raw/` bằng `python scripts/download_large.py` (khoảng 85 MB):
 
 - ego-Twitter (81.306 người, coi là vô hướng thì có 1.342.296 quan hệ): https://snap.stanford.edu/data/ego-Twitter.html
 - com-DBLP (317.080 người, 1.049.866 quan hệ, có nhãn cộng đồng): https://snap.stanford.edu/data/com-DBLP.html
+- com-Youtube (1.134.890 người, 2.987.624 quan hệ, có nhóm do người dùng tự lập): https://snap.stanford.edu/data/com-Youtube.html
+- Higgs Twitter (456.626 tài khoản, 14.855.819 lượt theo dõi có hướng sau khi bỏ 23 lượt tự theo dõi, kèm lượt đăng lại có ghi thời gian): https://snap.stanford.edu/data/higgs-twitter.html
 
 ## Số liệu so sánh
 
-`so-sanh.json` do `scripts/compare_methods.py` ghi ra, trang So sánh trên web đọc tệp này để không phải chạy lại trên mạng lớn.
+`so-sanh.json` do `scripts/compare_methods.py` ghi ra, `so-sanh-app.json` do `scripts/compare_apps.py` ghi ra; trang So sánh trên web đọc hai tệp này để không phải chạy lại trên mạng lớn.
 
 ## Karate Club
 

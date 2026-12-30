@@ -29,7 +29,7 @@ from sna.robustness import largest_component_curve, robustness_index  # noqa: E4
 from sna.spread import average_spread, cascade, random_spread  # noqa: E402
 from sna.stats import summary  # noqa: E402
 from sna.traversal import bfs_distances, shortest_path  # noqa: E402
-from web import compare, overview, viz  # noqa: E402
+from web import compare, compare_apps, overview, viz  # noqa: E402
 
 DATA = ROOT / "data"
 KARATE = "Karate Club (34 người)"
@@ -290,6 +290,11 @@ def label_runs(key, _g, runs=5):
 @st.cache_data(max_entries=1)
 def measured():
     return compare.load()
+
+
+@st.cache_data(max_entries=1)
+def measured_apps():
+    return compare_apps.load()
 
 
 @st.cache_data(show_spinner="Đang tính bố cục…", max_entries=8)
@@ -726,7 +731,7 @@ def compare_communities(d):
 def compare_influence(d):
     notes = compare.influence_notes(d)
     with card("cmp_fakes", "Độ đo nào dễ bị bạn ảo đánh lừa?",
-              "Thêm bạn ảo cho 20 người bình thường ở mạng Facebook 500 người, lấy hạng ở giữa. Càng lên cao là hạng càng tốt.", icon="smart_toy"):
+              "Thêm bạn ảo cho 60 người bình thường ở mạng Facebook 500 người, lấy hạng ở giữa. Càng lên cao là hạng càng tốt.", icon="smart_toy"):
         plot(viz.lines_figure([str(row["count"]) for row in d["fakes"]], {m: [row[m] for row in d["fakes"]] for m in compare.MEASURES},
                               "Số bạn ảo thêm vào", "Hạng trong 500 người", reverse=True, height=340), "plot_cmp_fakes")
         note(notes["fakes"])
@@ -746,6 +751,43 @@ def compare_links(d):
     verdict_cards("cmp_link", compare.LINK_METHODS, compare.LINK_LESSONS)
 
 
+def number_table(head, rows, lines=1):
+    table([(name, "line" if i < lines else "num") for i, name in enumerate(head)], [[f"<b>{row[0]}</b>", *row[1:]] for row in rows])
+
+
+def compare_big(d):
+    """Thuật toán của X, Pinterest, Facebook viết lại theo tài liệu công bố, chạy cùng dữ liệu với thuật toán của dự án."""
+    notes = compare_apps.app_notes(d)
+    with card("app_comm", "Tìm cộng đồng: thêm cách của X",
+              "Khớp nhóm thật ở hai mạng có nhãn. com-Youtube có 1,13 triệu người, nhãn là nhóm do người dùng tự lập.", icon="groups"):
+        nets = ("com-DBLP", "com-Youtube")
+        plot(viz.hits_figure(*({m: compare_apps.comm(d, net, m)["f1"] for m in (compare_apps.LOUVAIN, compare_apps.LABELS, compare_apps.SIM)}
+                               for net in nets), labels=nets, longest=50), "plot_app_comm")
+        note(notes["communities"])
+        number_table(compare_apps.COMMUNITY_HEAD, compare_apps.community_rows(d), 2)
+    with card("app_influence", "Ai sẽ được đăng lại nhiều?",
+              "Higgs Twitter, 456.626 tài khoản. Xếp hạng bằng dữ liệu trước ngày 4/7 hoặc 5/7/2012, xem 100 người đứng đầu nhận bao nhiêu phần trăm lượt đăng lại sau đó.", icon="repeat"):
+        plot(viz.hits_figure(*({m: x["100"] for m, x in compare_apps.day(d, day).items()} for day in (4, 5)),
+                             labels=("Đoán từ 4/7", "Đoán từ 5/7"), longest=48, digits=1), "plot_app_influence")
+        note(notes["influence"])
+    with card("app_follow", "Nên theo dõi ai?",
+              "Higgs Twitter. Giấu 10% lượt theo dõi rồi gợi ý 10 người; ít bạn là còn theo dõi tối đa 5 người.", icon="person_add"):
+        part = d["follow"]
+        plot(viz.hits_figure({m: x["hit"] for m, x in part["all"].items()}, {m: x["hit"] for m, x in part["few"].items()}, longest=70), "plot_app_follow")
+        note(notes["follow"])
+    with card("app_friend", "Gợi ý kết bạn trên mạng 1,1 triệu người", "com-Youtube, 10 gợi ý cho mỗi người.", icon="speed"):
+        number_table(compare_apps.SPEED_HEAD, compare_apps.hit_rows(d["friend"]))
+        note(notes["friend"])
+    with card("app_distance", "Hai người bất kỳ cách nhau bao xa?", "Số bước trung bình giữa hai người, tính bằng BFS và bằng cách của Facebook.", icon="social_distance"):
+        number_table(compare_apps.DISTANCE_HEAD, compare_apps.distance_rows(d))
+        note(notes["distance"])
+    verdict_cards("app", compare_apps.APP_METHODS, compare_apps.APP_LESSONS)
+    with card("cmp_big", "Khác nhau về cách thiết kế", compare.REAL_NOTE, icon="apartment"):
+        text_table(compare.REAL_HEAD, compare.REAL)
+    with card("app_limits", "Giới hạn của phần so sánh này", icon="info"):
+        st.markdown('<ul class="lessons">' + "".join(f"<li>{x}</li>" for x in compare_apps.APP_LIMITS) + "</ul>", unsafe_allow_html=True)
+
+
 @st.fragment
 def show_compare():
     d = measured()
@@ -753,7 +795,7 @@ def show_compare():
         topic = st.segmented_control("Xem phần", TOPICS, default=TOPICS[0], required=True, key="cmp_topic")
     if topic == TOPICS[0]:
         with card("cmp_choices", "Chọn thuật toán nào?", "Không có thuật toán tốt nhất cho mọi việc; bảng này tóm tắt từ các thí nghiệm ở những phần bên cạnh.", icon="rule"):
-            text_table(compare.CHOICES_HEAD, compare.choices(d))
+            text_table(compare.CHOICES_HEAD, compare.choices(d) + compare_apps.choices(measured_apps()))
     elif topic == TOPICS[1]:
         compare_communities(d)
     elif topic == TOPICS[2]:
@@ -761,8 +803,7 @@ def show_compare():
     elif topic == TOPICS[3]:
         compare_links(d)
     else:
-        with card("cmp_big", "So với X, Facebook, Snapchat", compare.REAL_NOTE, icon="apartment"):
-            text_table(compare.REAL_HEAD, compare.REAL)
+        compare_big(measured_apps())
 
 
 # ------------------------------------------------------------------ ghép các trang
